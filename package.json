@@ -1,0 +1,13 @@
+{
+  "name": "room-makeover-helper",
+  "version": "1.0.0",
+  "description": "AI 房間改造助手：照片換風格＋平面圖尺寸與動線檢查",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

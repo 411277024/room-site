@@ -1,0 +1,162 @@
+/* =========================================================
+   房間改造助手：後端伺服器
+   - 提供網頁檔案（index.html、css、js）
+   - 代替瀏覽器呼叫 OpenAI，API Key 只存在伺服器上
+   - 量測 OpenAI 的處理時間，回傳給前端做網路分析
+   - 簡單的流量限制，避免被狂按把額度用光
+   不需要安裝任何套件，Node.js 20 以上就能跑：npm start
+   ========================================================= */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+loadEnv(path.join(__dirname, '.env'));
+const PORT = Number(process.env.PORT) || 3000;
+const OPENAI_KEY = process.env.OPENAI_API_KEY || '';
+const OPENAI_BASE = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+const MAX_BODY = 20 * 1024 * 1024;          // 上傳上限 20 MB（最多 4 張圖）
+const MODEL_NAME = /^[\w.\-:]{1,64}$/;       // 模型名稱只允許安全字元
+
+/* ---------- 讀取 .env（不用另外裝 dotenv） ---------- */
+function loadEnv(file) {
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+
+/* ---------- 靜態檔案：只開放網頁需要的檔案，.env 和 server.js 不會被看到 ---------- */
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+function serveStatic(req, res) {
+  let url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (url === '/') url = '/index.html';
+  const allowed = url === '/index.html' || url.startsWith('/css/') || url.startsWith('/js/');
+  const file = path.normalize(path.join(__dirname, url));
+  if (!allowed || !file.startsWith(__dirname + path.sep) || !MIME[path.extname(file)] || !fs.existsSync(file)) {
+    return send(res, 404, { error: '找不到這個頁面' });
+  }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)], 'Cache-Control': 'no-cache' });
+  fs.createReadStream(file).pipe(res);
+}
+
+/* ---------- 工具 ---------- */
+function send(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
+  res.end(body);
+}
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(httpError(413, '照片太大了，請在設定裡把壓縮尺寸調小。')); req.destroy(); }
+      else chunks.push(c);
+    });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(httpError(400, '請求格式錯誤')); } });
+    req.on('error', reject);
+  });
+}
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+
+// 把 OpenAI 的錯誤翻成看得懂的中文
+function explainOpenAIError(status, text) {
+  let msg = text;
+  try { msg = JSON.parse(text).error?.message || text; } catch {}
+  const why = {
+    400: '請求內容被拒絕（模型名稱、畫質設定或照片格式可能不支援）',
+    401: 'OpenAI API Key 錯誤，請檢查 .env 裡的 OPENAI_API_KEY',
+    403: '這個帳號還不能用這個模型（有些生圖模型要先在 OpenAI 後台完成組織驗證）',
+    404: '找不到這個模型，名稱可能打錯或已停用',
+    429: '用得太快或額度不足，請稍後再試，或到 OpenAI 後台儲值',
+  }[status] || 'OpenAI 伺服器發生錯誤';
+  return `${why}\n（OpenAI 回覆：${String(msg).slice(0, 240)}）`;
+}
+
+/* ---------- 流量限制：每個 IP 每分鐘最多 N 次 ---------- */
+const hits = new Map();
+function rateLimit(req, key, max) {
+  const ip = req.socket.remoteAddress || 'unknown', now = Date.now(), id = `${ip}|${key}`;
+  const list = (hits.get(id) || []).filter(t => now - t < 60_000);
+  if (list.length >= max) throw httpError(429, `每分鐘最多 ${max} 次，請等一下再試。`);
+  list.push(now); hits.set(id, list);
+}
+
+function requireKey() {
+  if (!OPENAI_KEY) throw httpError(503, '伺服器還沒設定 OpenAI API Key：請在 .env 填入 OPENAI_API_KEY，再重新啟動 npm start。');
+}
+
+/* ---------- API：照片換風格 ---------- */
+async function redesign(req, res) {
+  requireKey();
+  rateLimit(req, 'image', 6);
+  const { image, images, prompt, model, quality } = await readJson(req);
+  const list = (Array.isArray(images) && images.length ? images : image ? [image] : []).slice(0, 4);
+  if (!list.length || !prompt) throw httpError(400, '缺少圖片或描述');
+  if (!MODEL_NAME.test(model || '')) throw httpError(400, '模型名稱不正確');
+
+  const form = new FormData();
+  form.append('model', model);
+  form.append('prompt', String(prompt).slice(0, 4000));
+  if (['low', 'medium', 'high'].includes(quality)) form.append('quality', quality);
+  // 一張圖用 image；多張圖（例如 3D 擺法圖＋房間照片）用 image[]
+  list.forEach((b64, i) => form.append(list.length > 1 ? 'image[]' : 'image', new Blob([Buffer.from(b64, 'base64')], { type: 'image/jpeg' }), `input-${i + 1}.jpg`));
+
+  const t0 = Date.now();
+  const r = await fetch(`${OPENAI_BASE}/images/edits`, { method: 'POST', headers: { Authorization: `Bearer ${OPENAI_KEY}` }, body: form });
+  const text = await r.text();
+  const openaiMs = Date.now() - t0;
+  if (!r.ok) throw httpError(r.status, explainOpenAIError(r.status, text));
+
+  const data = JSON.parse(text);
+  const item = data.data?.[0];
+  if (!item) throw httpError(502, 'OpenAI 沒有回傳圖片');
+  send(res, 200, {
+    image: item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url,
+    openaiMs,
+    upstreamBytes: Buffer.byteLength(text),
+    usage: data.usage || null,
+  });
+}
+
+/* ---------- API：推薦家具 ---------- */
+async function suggest(req, res) {
+  requireKey();
+  rateLimit(req, 'text', 20);
+  const { prompt, model } = await readJson(req);
+  if (!prompt) throw httpError(400, '缺少描述');
+  if (!MODEL_NAME.test(model || '')) throw httpError(400, '模型名稱不正確');
+
+  const t0 = Date.now();
+  const r = await fetch(`${OPENAI_BASE}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, messages: [{ role: 'user', content: String(prompt).slice(0, 6000) }], response_format: { type: 'json_object' } }),
+  });
+  const text = await r.text();
+  const openaiMs = Date.now() - t0;
+  if (!r.ok) throw httpError(r.status, explainOpenAIError(r.status, text));
+  const data = JSON.parse(text);
+  send(res, 200, { text: data.choices?.[0]?.message?.content || '', openaiMs, upstreamBytes: Buffer.byteLength(text), usage: data.usage || null });
+}
+
+/* ---------- 路由 ---------- */
+const server = http.createServer(async (req, res) => {
+  const route = `${req.method} ${req.url.split('?')[0]}`;
+  try {
+    if (route === 'GET /api/health') return send(res, 200, { ok: true, hasKey: Boolean(OPENAI_KEY) });
+    if (route === 'POST /api/redesign') return await redesign(req, res);
+    if (route === 'POST /api/suggest') return await suggest(req, res);
+    if (req.method === 'GET') return serveStatic(req, res);
+    send(res, 405, { error: '不支援這種請求' });
+  } catch (err) {
+    if (!err.status) console.error(err);
+    if (!res.headersSent) send(res, err.status || 500, { error: err.status ? err.message : '伺服器發生錯誤：' + err.message });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`房間改造助手已啟動： http://localhost:${PORT}`);
+  if (!OPENAI_KEY) console.log('⚠ 還沒設定 OPENAI_API_KEY，AI 功能會無法使用（模擬模式仍可用）。');
+});

@@ -1,0 +1,174 @@
+/* =========================================================
+   3D 預覽：把平面圖的家具（位置＋長寬高＋離地高度）立起來，
+   畫成「掀開屋頂、從斜上方往下看」的方塊模型。
+   - 平面圖頁：讓使用者看到懸空家具真正的高度
+   - 換風格頁：當作「照我的擺法生成」時給 AI 的參考圖
+   作法：自己寫的簡易 3D 投影（旋轉＋斜投影）＋畫家演算法（由遠畫到近）。
+   ========================================================= */
+const view3d = { angle: 0 };    // 0～3：從四個角落看
+
+const C3 = {
+  floor: '#E8DAC0', plank: 'rgba(143,109,58,.13)',
+  wallA: '#E6E9E3', wallB: '#D8DDD5', wallTop: '#1F3A2E', stub: '#C9D2C7',
+  glass: '#BFD8E2', frame: '#55695E', door: '#B58C5A',
+  top: '#DDBF90', sideA: '#BE9B66', sideB: '#9F7D4B', edge: 'rgba(31,58,46,.55)',
+  badTop: '#EFCCD4', badA: '#D9A2AF', badB: '#C48896',
+  rug: 'rgba(169,187,162,.75)',
+};
+
+function render3D(canvas, { issues = {}, labels = true, fitWidth = 800, maxHeight = 620 } = {}) {
+  const { W, L, H } = S.room;
+  const az = [45, 135, 225, 315][view3d.angle] * Math.PI / 180;
+  const el = 30 * Math.PI / 180;
+  const ca = Math.cos(az), sa = Math.sin(az), se = Math.sin(el), ce = Math.cos(el);
+  const cx0 = W / 2, cy0 = L / 2;
+  // 投影：先繞房間中心旋轉，再斜著看。d 越大代表越靠近鏡頭
+  const proj = (x, y, z) => {
+    const dx = x - cx0, dy = y - cy0;
+    const rx = dx * ca - dy * sa, ry = dx * sa + dy * ca;
+    return { x: rx, y: ry * se - z * ce, d: ry };
+  };
+  const facing = (nx, ny) => nx * sa + ny * ca;      // > 0 代表這一面朝向鏡頭
+
+  // 依房間大小決定縮放
+  const corners = [];
+  for (const x of [0, W]) for (const y of [0, L]) for (const z of [0, H]) corners.push(proj(x, y, z));
+  const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+  const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+  const pad = 24;
+  const s = Math.min((fitWidth - 2 * pad) / (maxX - minX), (maxHeight - 2 * pad) / (maxY - minY));
+  const cssW = Math.round((maxX - minX) * s + 2 * pad), cssH = Math.round((maxY - minY) * s + 2 * pad);
+  const dpr = labels ? (window.devicePixelRatio || 1) : 1;
+  canvas.width = cssW * dpr; canvas.height = cssH * dpr;
+  if (labels) { canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px'; }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = labels ? '#00000000' : '#F4F5F1';
+  g.clearRect(0, 0, cssW, cssH);
+  if (!labels) g.fillRect(0, 0, cssW, cssH);
+  const P = (x, y, z) => { const p = proj(x, y, z); return [pad + (p.x - minX) * s, pad + (p.y - minY) * s]; };
+  const poly = (pts, fill, stroke, lw = 1) => {
+    g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
+  };
+
+  /* ---- 地板（木地板紋路） ---- */
+  poly([P(0, 0, 0), P(W, 0, 0), P(W, L, 0), P(0, L, 0)], C3.floor, C3.edge);
+  g.strokeStyle = C3.plank; g.lineWidth = 1;
+  for (let y = 20; y < L; y += 20) { const a = P(0, y, 0), b = P(W, y, 0); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
+
+  /* ---- 牆：遠的兩面畫全高，近的兩面切掉只留矮矮一截，才看得到裡面 ---- */
+  const walls = [
+    { id: 'top',    a: [0, 0], b: [W, 0], n: [0, -1] },
+    { id: 'right',  a: [W, 0], b: [W, L], n: [1, 0] },
+    { id: 'bottom', a: [0, L], b: [W, L], n: [0, 1] },
+    { id: 'left',   a: [0, 0], b: [0, L], n: [-1, 0] },
+  ];
+  const along = (w, t, z) => P(w.a[0] + (w.b[0] - w.a[0]) * t, w.a[1] + (w.b[1] - w.a[1]) * t, z);
+  const len = w => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  const isBack = w => facing(w.n[0], w.n[1]) < 0;   // 牆的外側背對鏡頭 → 是遠處的牆
+  const STUB = 14;
+
+  walls.filter(isBack).forEach((w, i) => {
+    const Lw = len(w);
+    poly([along(w, 0, 0), along(w, 1, 0), along(w, 1, H), along(w, 0, H)], i ? C3.wallB : C3.wallA, C3.edge);
+    S.windows.filter(o => o.wall === w.id).forEach(o => {
+      const t0 = o.pos / Lw, t1 = (o.pos + o.width) / Lw, z0 = o.sill ?? 90, z1 = z0 + (o.wh ?? 120);
+      poly([along(w, t0, z0), along(w, t1, z0), along(w, t1, z1), along(w, t0, z1)], C3.glass, C3.frame, 2);
+      const tm = (t0 + t1) / 2;                                    // 中間窗框
+      g.beginPath(); g.moveTo(...along(w, tm, z0)); g.lineTo(...along(w, tm, z1)); g.strokeStyle = C3.frame; g.lineWidth = 1.5; g.stroke();
+    });
+    S.doors.filter(o => o.wall === w.id).forEach(o => {
+      const t0 = o.pos / Lw, t1 = (o.pos + o.width) / Lw, z1 = o.dh ?? 210;
+      poly([along(w, t0, 0), along(w, t1, 0), along(w, t1, z1), along(w, t0, z1)], C3.door, C3.frame, 1.5);
+    });
+    g.beginPath(); g.moveTo(...along(w, 0, H)); g.lineTo(...along(w, 1, H)); g.strokeStyle = C3.wallTop; g.lineWidth = 3; g.stroke();
+  });
+
+  /* ---- 家具 ---- */
+  const zOf3 = f => f.z || 0;
+  const flat = f => zOf3(f) === 0 && f.h <= 3;
+  const items = S.furn.map(f => {
+    const r = rectOf(f), c = proj(r.x + r.w / 2, r.y + r.h / 2, 0);
+    return { f, r, d: c.d };
+  });
+  // 由遠畫到近；位置重疊的話，低的先畫（吊櫃畫在書桌之後）
+  items.sort((a, b) => {
+    if (flat(a.f) !== flat(b.f)) return flat(a.f) ? -1 : 1;
+    if (overlap(a.r, b.r)) return zOf3(a.f) - zOf3(b.f);
+    return a.d - b.d;
+  });
+
+  items.forEach(({ f, r }) => {
+    const z0 = zOf3(f), z1 = z0 + f.h, bad = issues[f.id]?.length;
+    const x0 = r.x, x1 = r.x + r.w, y0 = r.y, y1 = r.y + r.h;
+    if (flat(f)) {
+      poly([P(x0, y0, .5), P(x1, y0, .5), P(x1, y1, .5), P(x0, y1, .5)], C3.rug, C3.edge, .8);
+    } else {
+      const sides = [
+        { n: [0, -1], pts: [[x0, y0], [x1, y0]] }, { n: [1, 0], pts: [[x1, y0], [x1, y1]] },
+        { n: [0, 1], pts: [[x1, y1], [x0, y1]] }, { n: [-1, 0], pts: [[x0, y1], [x0, y0]] },
+      ];
+      sides.filter(sd => facing(...sd.n) > 0).forEach(sd => {
+        const [[ax, ay], [bx, by]] = sd.pts;
+        const shadeA = Math.abs(sd.n[0]) > 0;
+        poly([P(ax, ay, z0), P(bx, by, z0), P(bx, by, z1), P(ax, ay, z1)],
+          bad ? (shadeA ? C3.badA : C3.badB) : (shadeA ? C3.sideA : C3.sideB), C3.edge);
+      });
+      poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], bad ? C3.badTop : C3.top, C3.edge);
+      // 懸空家具：在地板上畫一個淡淡的投影，看得出它離地
+      if (z0 > 0 && labels) {
+        g.save(); g.setLineDash([4, 4]);
+        poly([P(x0, y0, 0), P(x1, y0, 0), P(x1, y1, 0), P(x0, y1, 0)], 'rgba(31,58,46,.06)', 'rgba(31,58,46,.35)', 1);
+        g.restore();
+      }
+    }
+    if (labels) {
+      const [tx, ty] = P((x0 + x1) / 2, (y0 + y1) / 2, z1);
+      g.font = `700 13px ${HAND_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 3; g.strokeStyle = 'rgba(248,249,246,.9)'; g.strokeText(f.name, tx, ty);
+      g.fillStyle = bad ? C.alert : C.ink; g.fillText(f.name, tx, ty);
+    }
+  });
+
+  /* ---- 近處的矮牆（切開的部分），門的位置留缺口 ---- */
+  walls.filter(w => !isBack(w)).forEach(w => {
+    const Lw = len(w);
+    const gaps = S.doors.filter(o => o.wall === w.id).map(o => [o.pos / Lw, (o.pos + o.width) / Lw]).sort((a, b) => a[0] - b[0]);
+    let t = 0;
+    [...gaps, [1, 1]].forEach(([g0, g1]) => {
+      if (g0 > t) poly([along(w, t, 0), along(w, g0, 0), along(w, g0, STUB), along(w, t, STUB)], C3.stub, C3.edge);
+      t = Math.max(t, g1);
+    });
+  });
+
+  return { width: cssW, height: cssH };
+}
+
+/* 給 AI 用：沒有文字標籤、固定寬度的參考圖 */
+async function render3DForAI(width = 1024) {
+  const c = document.createElement('canvas');
+  render3D(c, { labels: false, fitWidth: width, maxHeight: Math.round(width * .78) });
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9));
+  return { blob, b64: await blobToB64(blob), w: c.width, h: c.height, dataUrl: c.toDataURL('image/jpeg', .9) };
+}
+
+/* 給 AI 的文字說明：每件家具是什麼、靠哪面牆、多大、離地多高 */
+function describeLayoutForAI() {
+  const { W, L, H } = S.room;
+  const wallName = id => {
+    const hasWin = S.windows.some(o => o.wall === id), hasDoor = S.doors.some(o => o.wall === id);
+    return hasWin && hasDoor ? 'the wall with the window and the door' : hasWin ? 'the window wall' : hasDoor ? 'the door wall' : `the plain ${id === 'top' || id === 'bottom' ? 'long' : 'side'} wall`;
+  };
+  const lines = S.furn.map((f, i) => {
+    const r = rectOf(f), touch = [];
+    if (r.y <= .5) touch.push('top'); if (r.y + r.h >= L - .5) touch.push('bottom');
+    if (r.x <= .5) touch.push('left'); if (r.x + r.w >= W - .5) touch.push('right');
+    const where = touch.length ? `against ${touch.map(wallName).join(' and ')}` : 'free-standing in the room';
+    const z = f.z || 0;
+    const height = z > 0 ? `mounted on the wall, bottom ${z} cm above the floor, ${f.h} cm tall` : (f.h <= 3 ? 'a flat rug on the floor' : `standing on the floor, ${f.h} cm tall`);
+    return `${i + 1}. "${f.name}" (Traditional Chinese name), footprint ${f.w}×${f.d} cm, ${height}, ${where}.`;
+  });
+  return `Room: ${W}×${L} cm floor, ceiling ${H} cm. Windows: ${S.windows.length}, doors: ${S.doors.length}.\nFurniture boxes in the model:\n${lines.join('\n')}`;
+}
