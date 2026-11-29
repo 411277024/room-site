@@ -507,17 +507,34 @@ function bindPlan() {
   $('#furnList').addEventListener('click', e => {
     const li = e.target.closest('.fitem'); if (!li) return;
     const id = +li.dataset.id, act = e.target.closest('[data-act]')?.dataset.act;
+    // 點在輸入框上不要重畫清單，不然輸入框會被換掉、沒辦法打字
+    if (!act) return;
     if (act === 'sel') S.selected = S.selected === id ? null : id;
     if (act === 'rot') rotate(id);
     if (act === 'del') removeFurn(id);
     refresh();
   });
-  $('#furnList').addEventListener('change', e => {
+  // 打字時即時更新平面圖，但不重畫清單（保留游標）；離開輸入框或按 Enter 才整理清單
+  const applySize = (e, rerender) => {
     const li = e.target.closest('.fitem'), k = e.target.dataset.k; if (!li || !k) return;
     const f = S.furn.find(f => f.id === +li.dataset.id);
+    if (e.target.value === '' && !rerender) return;
     f[k] = k === 'z' ? Math.max(0, +e.target.value || 0) : Math.max(1, +e.target.value || 1);
-    refresh();
-  });
+    if (rerender) {
+      // 等焦點移到下一格（例如按 Tab）之後再重畫，重畫完把游標放回原本那一格
+      setTimeout(() => {
+        const a = document.activeElement, ak = a?.dataset?.k, aid = a?.closest?.('.fitem')?.dataset.id;
+        refresh();
+        if (ak && aid) $(`.fitem[data-id="${aid}"] [data-k="${ak}"]`)?.focus();
+      });
+    } else {
+      const A = analyze();
+      if (planMode === '3d') render3D($('#plan3d'), { issues: A.issues, labels: true, fitWidth: $('#board3d').clientWidth }); else draw(A);
+    }
+  };
+  $('#furnList').addEventListener('input', e => applySize(e, false));
+  $('#furnList').addEventListener('change', e => applySize(e, true));
+  $('#furnList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.k) e.target.blur(); });
 
   const onOpening = e => {
     const r = e.target.closest('.opening'); if (!r || !r.dataset.kind) return;

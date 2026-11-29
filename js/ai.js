@@ -28,6 +28,9 @@ let planShot = null;                  // 「照我的擺法」用的 3D 參考�
 let afterSrc = null, afterIsMock = false;
 let SUGG = [];
 let serverReady = false;
+// 「照我的擺法」每個視角各自的結果：key = 風格｜視角｜擺法內容
+const RESULTS = new Map();
+const ANGLE_NAMES = ['角度 1', '角度 2', '角度 3', '角度 4'];
 
 const provider = () => $('#provider').value;
 const mode = () => MODES.find(m => m.id === modeId);
@@ -86,6 +89,7 @@ async function updateModeUI() {
   $('#photoStepTitle').textContent = isPlan ? '確認你的擺法' : modeId === 'empty' ? '上傳空房間照片' : '上傳房間照片';
   $('#dropTitle').textContent = isPlan ? '（可選）加一張房間照片' : modeId === 'empty' ? '選擇空房間照片' : '選擇房間照片';
   $('#dropHint').textContent = isPlan ? '讓 AI 參考你房間真實的牆面、地板和光線' : '或把照片拖到這裡';
+  $('#angleBar').hidden = !isPlan;
   if (isPlan) {
     const A = analyze(), n = countIssues(A);
     const thumb = $('#planThumb');
@@ -95,8 +99,39 @@ async function updateModeUI() {
       ? '<b>平面圖還是空的。</b>先到「規劃擺放」放幾件家具，再回來生成。'
       : `<b>${S.furn.length} 件家具</b>，${n ? `<span class="bad">還有 ${n} 個問題沒解決</span>，生成前建議先修好。` : '檢查都通過了。'}`;
     planShot = S.furn.length ? await render3DForAI() : null;
+    // 換了角度、風格或擺法：顯示那個組合之前生成過的結果
+    const hit = RESULTS.get(resultKey());
+    afterSrc = hit?.src || null; afterIsMock = !!hit?.mock;
+    $('#afterCap').textContent = hit?.cap || '';
+    renderAngles();
   }
   renderCompare();
+}
+
+/* ---------- 視角（照我的擺法） ---------- */
+function layoutSig() {
+  return JSON.stringify({
+    room: S.room, doors: S.doors, windows: S.windows, roomTypeId, extra: $('#extra').value.trim(),
+    furn: S.furn.map(({ name, w, d, h, z, x, y, rot }) => [name, w, d, h, z || 0, x, y, rot]),
+    photo: photo ? photo.b64.length : 0,
+  });
+}
+const resultKey = (angle = view3d.angle) => `${styleIdx}|${angle}|${layoutSig()}`;
+function renderAngles() {
+  $('#angles').innerHTML = ANGLE_NAMES.map((n, i) =>
+    `<button role="radio" data-a="${i}" aria-checked="${i === view3d.angle}">${n}${RESULTS.has(resultKey(i)) ? ' ✓' : ''}</button>`).join('');
+}
+// 之前生成的結果轉成 JPEG，當作其他角度的參考圖（讓不同角度看起來是同一間房間）
+async function toJpegB64(src) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.src = src;
+  await img.decode();
+  const c = document.createElement('canvas');
+  const k = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return blobToB64(await new Promise(r => c.toBlob(r, 'image/jpeg', .9)));
 }
 
 /* ---------- 照片：用 canvas 縮小並轉 JPEG，減少上傳流量 ---------- */
@@ -191,7 +226,7 @@ async function mockText(prompt) {
 }
 
 /* ---------- 給 AI 的指令 ---------- */
-function buildImagePrompt(hasPhotoRef) {
+function buildImagePrompt(hasPhotoRef, hasAngleRef) {
   const st = STYLES[styleIdx], room = ROOM_TYPES.find(t => t.id === roomTypeId).en, extra = $('#extra').value.trim();
   const keepShell = 'Walls, ceiling height, windows and doors must stay in exactly the same positions; do not add or remove windows or doors.';
   const userReq = extra ? `The user's own request has high priority (written in Traditional Chinese): ${extra}` : '';
@@ -212,6 +247,7 @@ function buildImagePrompt(hasPhotoRef) {
       'Every piece of furniture must stay at the same position, size and height as its box. Wall-mounted items stay mounted on the wall at their height. Do not add large furniture that is not in the list; small decor such as plants, cushions, books and lamps is fine.',
       'Windows (light blue) and doors (brown) stay where they are.',
       hasPhotoRef ? 'The second image is a photo of the real room: match its wall colour, flooring, window view and natural light where it suits the chosen style.' : '',
+      hasAngleRef ? 'The last image is an earlier rendering of this same room seen from a different corner. Keep exactly the same furniture designs, materials, colours, rug, plants and decor as in that rendering, so both views clearly show the same room; only the camera position changes, following the block model.' : '',
       realism, describeLayoutForAI()],
   }[modeId];
   return [...p, userReq].filter(Boolean).join(' ');
@@ -221,32 +257,39 @@ function buildImagePrompt(hasPhotoRef) {
 async function generateImage() {
   $('#aiErr').textContent = '';
   const m = mode(), st = STYLES[styleIdx], btn = $('#genImg');
-  let images, mockBase, res;
+  let images, mockBase, res, key = null, angleRef = null;
   if (modeId === 'plan') {
     if (!S.furn.length) { $('#aiErr').textContent = '平面圖還是空的，先到「規劃擺放」放幾件家具。'; return; }
     planShot = await render3DForAI();
-    images = [planShot.b64, ...(photo ? [photo.b64] : [])];
-    mockBase = planShot; res = `${planShot.w}×${planShot.h}${photo ? '＋照片' : ''}`;
+    key = resultKey();
+    // 其他角度已經有真的 AI 結果，就一起送過去當參考
+    const other = [0, 1, 2, 3].filter(a => a !== view3d.angle).map(a => RESULTS.get(resultKey(a))).find(r => r && !r.mock);
+    if (other && provider() !== 'mock') { try { angleRef = await toJpegB64(other.src); } catch { angleRef = null; } }
+    images = [planShot.b64, ...(photo ? [photo.b64] : []), ...(angleRef ? [angleRef] : [])];
+    mockBase = planShot; res = `${planShot.w}×${planShot.h}${photo ? '＋照片' : ''}${angleRef ? '＋參考角度' : ''}`;
   } else {
     if (!photo) { $('#aiErr').textContent = modeId === 'empty' ? '請先選一張空房間的照片。' : '請先選一張房間照片。'; return; }
     images = [photo.b64]; mockBase = photo; res = `${photo.w}×${photo.h}`;
   }
   const t0 = performance.now();
   setBusy(btn, true); renderCompare(); $('#compare').classList.add('loading');
+  $$('#angles button').forEach(b => b.disabled = true);
   try {
-    const r = await aiImage(buildImagePrompt(modeId === 'plan' && !!photo), images, mockBase), ms = performance.now() - t0;
+    const r = await aiImage(buildImagePrompt(modeId === 'plan' && !!photo, !!angleRef), images, mockBase), ms = performance.now() - t0;
     afterSrc = r.image; afterIsMock = provider() === 'mock';
     renderCompare();
     const parts = [`${m.name}・${st.zh}：總共等了 ${(ms / 1000).toFixed(1)} 秒`];
     if (r.openaiMs != null) parts.push(`其中 OpenAI 處理 ${(r.openaiMs / 1000).toFixed(1)} 秒`);
     parts.push(`上傳 ${kb(r.up)} KB、下載 ${kb(r.down)} KB。拖曳中間的把手比較前後。`);
     $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? 'AI 會盡量照方塊的位置畫，但不保證完全精準，放不放得下請以平面圖的檢查為準。' : '');
+    if (key) { RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: $('#afterCap').textContent }); renderAngles(); }
     addLog(`改造圖・${m.name}`, { ...r, res }, ms, true);
   } catch (err) {
     $('#aiErr').textContent = err.message;
     addLog(`改造圖・${m.name}`, { res }, performance.now() - t0, false, err.message);
   }
   $('#compare').classList.remove('loading'); setBusy(btn, false);
+  $$('#angles button').forEach(b => b.disabled = false);
 }
 
 /* ---------- 推薦家具 ---------- */
@@ -305,8 +348,12 @@ function onProvider(silent) {
 
 function bindAI() {
   $('#modes').onclick = e => { const b = e.target.closest('.mode-card'); if (b) setMode(b.dataset.mode); };
-  $('#roomTypes').onclick = e => { const b = e.target.closest('.chip'); if (b) { roomTypeId = b.dataset.id; renderRoomTypes(); } };
-  $('#styles').onclick = e => { const b = e.target.closest('.style-card'); if (b) { styleIdx = +b.dataset.i; renderStyles(); } };
+  $('#roomTypes').onclick = e => { const b = e.target.closest('.chip'); if (b) { roomTypeId = b.dataset.id; renderRoomTypes(); if (modeId === 'plan') updateModeUI(); } };
+  $('#styles').onclick = e => { const b = e.target.closest('.style-card'); if (b) { styleIdx = +b.dataset.i; renderStyles(); if (modeId === 'plan') updateModeUI(); } };
+  $('#angles').onclick = e => {
+    const b = e.target.closest('[data-a]');
+    if (b && !b.disabled) { view3d.angle = +b.dataset.a; updateModeUI(); }
+  };
   const takeFile = f => { photoFile = f; if (modeId !== 'plan') afterSrc = null; prepPhoto(); };
   $('#photo').onchange = e => e.target.files[0] && takeFile(e.target.files[0]);
   const dz = $('#dropzone');

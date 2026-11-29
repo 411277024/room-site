@@ -376,6 +376,16 @@ td.empty { color: var(--ink-soft); text-align: center; padding: 28px; white-spac
 .plan-source .ghost-btn { margin-top: 2px; }
 .chip.hang { border-style: dashed; background: rgba(143,109,58,.12); }
 
+/* 照我的擺法：切換視角 */
+.angle-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.angle-label { font-weight: 700; font-size: 14px; }
+.angle-bar .note { margin: 0; }
+.angle-seg { display: inline-flex; border: 1px solid var(--ink); border-radius: var(--radius-s); overflow: hidden; }
+.angle-seg button { border: 0; background: transparent; padding: 5px 12px; cursor: pointer; font-size: 14px; }
+.angle-seg button + button { border-left: 1px solid var(--line); }
+.angle-seg button[aria-checked=true] { background: var(--ink); color: var(--paper); }
+.angle-seg button:disabled { opacity: .5; cursor: progress; }
+
 /* ---------- 響應式 ---------- */
 @media (max-width: 1100px) {
   .plan-layout, .ai-layout { grid-template-columns: 1fr; }
