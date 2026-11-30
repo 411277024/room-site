@@ -188,9 +188,71 @@ function arrangeOnce(items, seed) {
   return { list, issues, walk: A.walkArea, missing, score };
 }
 
+/* ---------- 幫我挑家具：依房間類型、大小、風格，從 IKEA 真實商品挑一組 ----------
+   必要的先挑；總佔地超過房間 45% 就不再加（非必要的先放棄），所以一定排得下 */
+const PACKAGES = {
+  bedroom: [['bed', 1, 1], ['nightstand', 1, 1], ['wardrobe', 1, 1], ['desk', 1, 0], ['chair', 1, 0], ['nightstand', 1, 0], ['rug', 1, 0], ['wallshelf', 1, 0]],
+  studio:  [['bed', 1, 1], ['wardrobe', 1, 1], ['desk', 1, 1], ['chair', 1, 1], ['nightstand', 1, 0], ['sofa', 1, 0], ['tvstand', 1, 0], ['rug', 1, 0], ['wallshelf', 1, 0]],
+  living:  [['sofa', 1, 1], ['coffee', 1, 1], ['tvstand', 1, 1], ['rug', 1, 0], ['bookshelf', 1, 0], ['armchair', 1, 0], ['cabinet', 1, 0]],
+  study:   [['desk', 1, 1], ['chair', 1, 1], ['bookshelf', 1, 1], ['wallshelf', 1, 0], ['bookshelf', 1, 0], ['armchair', 1, 0], ['rug', 1, 0]],
+  kids:    [['bed', 1, 1], ['wardrobe', 1, 1], ['desk', 1, 1], ['chair', 1, 1], ['bookshelf', 1, 0], ['nightstand', 1, 0], ['rug', 1, 0]],
+  dining:  [['table', 1, 1], ['chair', 4, 1], ['cabinet', 1, 0], ['rug', 1, 0]],
+};
+const ZH_NAME = { bed: '單人床', nightstand: '床頭櫃', wardrobe: '衣櫃', desk: '書桌', chair: '椅子', rug: '地毯', wallshelf: '牆面層板',
+  sofa: '雙人沙發', coffee: '茶几', tvstand: '電視櫃', bookshelf: '書櫃', armchair: '單椅', table: '餐桌', cabinet: '收納櫃' };
+const FALLBACK = { bed: [90, 200, 45], nightstand: [40, 40, 50], wardrobe: [100, 60, 200], desk: [110, 60, 75], chair: [45, 50, 85], rug: [133, 195, 1],
+  wallshelf: [80, 25, 20], sofa: [160, 85, 80], coffee: [90, 50, 45], tvstand: [150, 40, 50], bookshelf: [80, 30, 180], armchair: [70, 75, 85], table: [105, 105, 75], cabinet: [90, 40, 90] };
+
+function pickProduct(kind, opts) {
+  const { W, L, H } = S.room, area = W * L, small = area < 110000;     // 11 m² 以下算小房間
+  let pool = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === kind && p.w <= Math.max(W, L) && p.d <= Math.min(W, L) && p.h <= H - 5);
+  if (kind === 'bed') pool = pool.filter(p => opts.double ? p.w >= 140 : p.w <= 110);
+  if (kind === 'chair' && opts.dining) pool = pool.filter(p => p.h <= 95);
+  if (kind === 'wallshelf') pool = pool.filter(p => p.h <= H - 160);
+  // 每種家具的合理範圍（寬、高），排除太小的邊桌、太大的整面收納牆
+  const RANGE = { desk: [80, 160], wardrobe: [75, 160], bookshelf: [40, 120], nightstand: [35, 60], sofa: [140, 230], coffee: [60, 120],
+    tvstand: [100, 200], table: [70, 160], cabinet: [60, 160], wallshelf: [50, 120], rug: [100, 250], chair: [38, 80], armchair: [55, 95], bed: [85, 200] };
+  const [lo, hi] = RANGE[kind] || [0, 999];
+  pool = pool.filter(p => p.w >= lo && p.w <= hi && !(kind === 'bookshelf' && p.h < 100) && !(kind === 'wallshelf' && p.d < 15));
+  if (!pool.length) return null;
+  // 以一般常見尺寸為目標（小房間縮小一點），找最接近的；符合風格的優先；差不多時挑便宜的
+  const [tw, td] = FALLBACK[kind], k = small ? 0.9 : 1.05;
+  const rel = (a, b) => Math.abs(a - b) / b;
+  const score = p => rel(p.w, tw * k) + rel(p.d, td * k) - (p.styles.includes(styleIdx) ? 0.6 : 0) + p.price / 100000;
+  return pool.slice().sort((a, b) => score(a) - score(b))[0];
+}
+
+function pickFurniture(roomType, keepExisting) {
+  const { W, L, H } = S.room, area = W * L;
+  const pkg = PACKAGES[roomType] || PACKAGES.bedroom;
+  const kept = keepExisting ? S.furn.map(f => ({ ...f })) : [];
+  const keptKinds = kept.map(furnKind);
+  const footprint = list => list.filter(blocksWalk).reduce((s, f) => s + f.w * f.d, 0);
+  const double = area >= 120000 && Math.min(W, L) >= 300 && roomType !== 'kids';
+  const items = [...kept], skipped = [];
+  let id = Math.max(nextId, ...S.furn.map(f => f.id + 1));
+  for (const [kind, n, must] of pkg) {
+    for (let k = 0; k < n; k++) {
+      // 保留現有家具時，已經有的種類就不再加（兩個床頭櫃、四張餐椅這種例外）
+      const have = items.filter(f => (f._pk || furnKind(f)) === kind).length;
+      const wantCount = pkg.filter(([kk]) => kk === kind).reduce((s, [, nn]) => s + nn, 0);
+      if (have >= wantCount) break;
+      const p = pickProduct(kind, { double, dining: roomType === 'dining' });
+      const [w, d, h] = p ? [p.w, p.d, p.h] : FALLBACK[kind];
+      const name = kind === 'bed' ? (w >= 140 ? '雙人床' : '單人床') : ZH_NAME[kind];
+      const z = kind === 'wallshelf' ? Math.min(150, H - h - 10) : 0;
+      const f = { id: id++, name, w, d, h, z, x: 0, y: 0, rot: 0, _pk: kind, ...(p ? { pid: p.url } : {}) };
+      if (footprint([...items, f]) > area * 0.45) { skipped.push(name); if (must) continue; else break; }
+      items.push(f);
+    }
+  }
+  items.forEach(f => delete f._pk);
+  nextId = Math.max(nextId, id);
+  return { items, skipped, added: items.length - kept.length };
+}
+
 /* 排很多次，挑出最好的 3 種（位置太像的算同一種） */
-async function arrangeOptions(tries = 36) {
-  const items = S.furn.map(f => ({ ...f }));
+async function arrangeOptions(tries = 36, items = S.furn.map(f => ({ ...f }))) {
   const results = [];
   for (let i = 0; i < tries; i++) {
     results.push(arrangeOnce(items, 1000 + i * 7919));
@@ -204,15 +266,27 @@ async function arrangeOptions(tries = 36) {
 }
 
 /* ---------- 介面 ---------- */
-let PLANS = [];
+let PLANS = [], PLAN_NOTE = '';
 async function runArrange() {
-  if (S.furn.length < 2) { toast('先把想放的家具都加進房間（至少 2 件），再按「幫我排」', 'bad'); return; }
-  const btn = $('#autoArrange');
+  if (S.furn.length < 2) { toast('先把想放的家具都加進房間（至少 2 件），或用上面的「幫我挑家具＋排好」', 'bad'); return; }
+  PLAN_NOTE = '';
+  await makePlans($('#autoArrange'), S.furn.map(f => ({ ...f })));
+}
+// 幫我挑家具＋排好：先依房間類型挑一組真實商品，再一起排
+async function runPickAndArrange() {
+  const type = $('#pickRoom').value, keep = $('#pickKeep').checked;
+  const { items, skipped, added } = pickFurniture(type, keep);
+  if (!added) { toast('房間裡已經有這類房間需要的家具了，直接按「只重排現有的」就好'); return; }
+  const rt = ROOM_TYPES.find(t => t.id === type)?.zh || '';
+  PLAN_NOTE = `依${rt}和「${STYLES[styleIdx].zh}」風格挑了 ${added} 件 IKEA 家具` + (skipped.length ? `；房間不夠大，先不放：${[...new Set(skipped)].join('、')}` : '') + '。';
+  await makePlans($('#pickArrange'), items);
+}
+async function makePlans(btn, items) {
   setBusy(btn, true);
   $('#plans').innerHTML = '<p class="note">正在試各種擺法…</p>';
   await sleep(30);
   try {
-    PLANS = await arrangeOptions();
+    PLANS = await arrangeOptions(36, items);
     // 每個方案拍一張 3D 縮圖（暫時換成那個方案的家具，拍完換回來）
     const keep = S.furn, keepSel = S.selected;
     for (const p of PLANS) {
@@ -232,7 +306,7 @@ async function runArrange() {
 }
 
 function renderPlans() {
-  $('#plans').innerHTML = PLANS.map((p, i) => `
+  $('#plans').innerHTML = (PLAN_NOTE ? `<p class="note plan-note">${esc(PLAN_NOTE)}</p>` : '') + PLANS.map((p, i) => `
     <div class="plan-card">
       ${p.thumb ? `<img src="${p.thumb}" alt="方案 ${'ABC'[i]} 的 3D 縮圖">` : ''}
       <div class="plan-info">
@@ -254,5 +328,7 @@ function applyPlan(i) {
 
 function bindArrange() {
   $('#autoArrange').onclick = runArrange;
+  $('#pickArrange').onclick = runPickAndArrange;
+  $('#pickRoom').innerHTML = ROOM_TYPES.map(t => `<option value="${t.id}">${t.zh}</option>`).join('');
   $('#plans').addEventListener('click', e => { const b = e.target.closest('[data-plan]'); if (b) applyPlan(+b.dataset.plan); });
 }

@@ -512,3 +512,8 @@ td.empty { color: var(--ink-soft); text-align: center; padding: 28px; white-spac
 .shop-total { margin: 10px 0 0; font-size: 15px; }
 .shop-total b { font-size: 18px; }
 .shop-total .dim, .prods .dim { font-size: 12px; color: var(--ink-soft); }
+.pick-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; font-size: 14px; }
+.pick-row .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+.pick-row .check input { width: auto; }
+.arrange .sub:first-of-type { margin-top: 2px; }
+.plan-note { background: #fff; border-left: 3px solid var(--oak-deep); padding: 6px 10px !important; }

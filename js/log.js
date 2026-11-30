@@ -11,7 +11,7 @@ function addLog(task, r, ms, ok, note = '') {
   LOG.push({
     time: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
     task,
-    model: mock ? '模擬模式' : (task.startsWith('改造圖') ? `${$('#imgModel').value}（${$('#imgQuality').value}）` : $('#txtModel').value),
+    model: mock ? '模擬模式' : `${$('#imgModel').value}（${$('#imgQuality').value}）`,
     res: r?.res || '–',
     up: r?.up != null ? +kb(r.up) : null,
     down: r?.down != null ? +kb(r.down) : null,

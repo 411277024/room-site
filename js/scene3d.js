@@ -250,6 +250,21 @@ function init() {
     },
     wallshelf(g, w, d, h, opt = {}) {
       const rand = rng(opt.seed || 2);
+      if (h > 12) {
+        // 比較高的：壁掛開放層架（側板＋幾片層板，上面放書和小盆栽）
+        for (const sx of [-1, 1]) g.add(box(1.8, h, d, MAT.woodLight, sx * (w / 2 - 0.9), 0, 0));
+        const n = Math.max(2, Math.round(h / 28));
+        for (let i = 0; i < n; i++) {
+          const y = (i * (h - 2)) / (n - 1);
+          g.add(box(w - 3.6, 2, d, MAT.woodLight, 0, y, 0));
+          if (i < n - 1) {
+            let x = -w / 2 + 5;
+            for (let k = 0; k < 6 && x < w * 0.05; k++) { const bw = 2.5 + rand() * 2, bh = Math.min(h / (n - 1) - 6, 14 + rand() * 8); g.add(box(bw, bh, Math.min(d - 4, 15), BOOKS[Math.floor(rand() * BOOKS.length)], x + bw / 2, y + 2, 0)); x += bw + 0.5; }
+            if (w >= 50 && rand() < 0.6) plantPot(g, w / 2 - 12, y + 2, 0, 0.6, rand);
+          }
+        }
+        return;
+      }
       g.add(box(w, Math.max(2, h), d, MAT.woodLight, 0, 0, 0, 0.6));
       let x = -w / 2 + 4;
       for (let i = 0; i < 5 && x < w * 0.1; i++) {

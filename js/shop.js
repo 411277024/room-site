@@ -66,7 +66,9 @@ function matchProducts(f, limit = 2) {
     const pw = swap ? p.d : p.w, pd = swap ? p.w : p.d;
     const bigger = Math.max(pw - f.w, pd - f.d);
     const styleOk = p.styles.includes(styleIdx);
-    return { p, pw, pd, bigger, styleOk, score: diff - (styleOk ? 0.35 : 0) + (bigger > 5 ? 0.3 : 0) };
+    // 「幫我挑家具」挑的那件商品（尺寸沒被改過）排第一個
+    const chosen = f.pid === p.url && pw === f.w && pd === f.d;
+    return { p, pw, pd, bigger, styleOk, score: diff - (styleOk ? 0.35 : 0) + (bigger > 5 ? 0.3 : 0) - (chosen ? 10 : 0) };
   }).sort((a, b) => a.score - b.score).slice(0, limit);
 }
 const money = n => 'NT$' + n.toLocaleString('zh-TW');

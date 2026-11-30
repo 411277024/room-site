@@ -89,7 +89,7 @@
         <h2>兩個功能可以一起用</h2>
         <ul>
           <li><b>排好的家具 → 生成風格圖：</b>在「規劃擺放」的 3D 裡排好、轉到喜歡的角度，按「用這個角度生成風格圖」，AI 會照你擺的位置和高度畫出真實的樣子。</li>
-          <li><b>AI 推薦的家具 → 放進平面圖：</b>在「換風格」讓 AI 推薦家具，一鍵放進平面圖，確認真的放得下。</li>
+          <li><b>不知道放什麼 → 幫我挑家具＋排好：</b>在「規劃擺放」選房間類型，從 IKEA 真實商品挑一組放得下的家具，一起排好給你 3 種方案，再產生購物清單。</li>
         </ul>
       </div>
     </section>
@@ -161,8 +161,16 @@
         <div class="inspector">
           <details class="group arrange" open>
             <summary>🪄 不知道怎麼排？</summary>
-            <p class="note">先把想放的家具都加進房間（點下面「加入家具」或用自訂尺寸），再按「幫我排」。會一起考慮床頭櫃放床邊、椅子放書桌前、茶几放沙發前、電視櫃對著沙發、書桌靠窗…，算出 3 種擺法讓你挑。</p>
-            <button class="btn" id="autoArrange">幫我排</button>
+            <h3 class="sub">不知道要放什麼</h3>
+            <p class="note">選房間類型，會依房間大小和目前風格，從 IKEA 真實商品挑一組放得下的家具，再一起排好。</p>
+            <div class="pick-row">
+              <label class="inline-select">房間<select id="pickRoom"></select></label>
+              <label class="check"><input type="checkbox" id="pickKeep" checked>保留房間裡現有的家具</label>
+            </div>
+            <button class="btn" id="pickArrange">幫我挑家具＋排好</button>
+            <h3 class="sub">家具都選好了，只是不會排</h3>
+            <p class="note">把想放的家具都加進房間（點下面「加入家具」），再按這個。會一起考慮床頭櫃放床邊、椅子放書桌前、茶几放沙發前、書桌靠窗…</p>
+            <button class="btn secondary" id="autoArrange">只重排現有的</button>
             <div class="plans" id="plans"></div>
           </details>
 
@@ -233,7 +241,7 @@
       <header class="view-head">
         <div>
           <h1 id="h-ai">換風格</h1>
-          <p>選擇改造方式和風格，AI 會畫出改造後的樣子。也可以請它推薦家具，放進平面圖檢查。</p>
+          <p>選擇改造方式和風格，AI 會畫出改造後的樣子。要挑家具、決定怎麼擺，請到「規劃擺放」。</p>
         </div>
       </header>
 
@@ -271,7 +279,6 @@
 
           <div class="actions">
             <button class="btn" id="genImg">產生改造圖</button>
-            <button class="btn secondary" id="genFurn">推薦家具</button>
           </div>
           <p class="error" id="aiErr" role="alert"></p>
 
@@ -301,7 +308,6 @@
                   <option value="high">high：最清楚、最貴</option>
                 </select>
               </label>
-              <label class="field">文字模型（推薦家具用）<input id="txtModel" value="gpt-4o-mini"></label>
               <p class="note">API Key 存在伺服器的 .env 檔，瀏覽器看不到。</p>
             </div>
             <label class="field">照片壓縮後最長邊
@@ -335,16 +341,6 @@
             <div class="shots" id="shots"></div>
           </div>
 
-          <div class="sugg-head">
-            <h2 class="group-title">推薦家具</h2>
-            <span class="actions">
-              <button class="ghost-btn" id="addAll" hidden>全部放進房間</button>
-              <button class="ghost-btn" id="viewPlaced" data-view-link="plan" hidden>到規劃擺放查看</button>
-            </span>
-          </div>
-          <ul class="sugg" id="suggList">
-            <li class="empty">選好風格後按「推薦家具」，AI 會依照「規劃擺放」裡的房間尺寸挑家具，並幫你檢查放不放得下。</li>
-          </ul>
         </div>
       </div>
     </section>
@@ -354,7 +350,7 @@
       <header class="view-head">
         <div>
           <h1 id="h-log">每次呼叫 AI 花了多少</h1>
-          <p>每次產生圖片或推薦家具，都會記下傳了多少資料、等了多久。換不同模型和壓縮設定多試幾次，就能比較差別。</p>
+          <p>每次產生圖片，都會記下傳了多少資料、等了多久。換不同模型和壓縮設定多試幾次，就能比較差別。</p>
         </div>
         <div class="actions">
           <button class="btn" id="exportCsv">匯出 CSV</button>

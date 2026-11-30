@@ -26,7 +26,6 @@ let modeId = 'style', roomTypeId = 'bedroom', styleIdx = 0;
 let photoFile = null, photo = null;   // photo = { blob, b64, w, h }
 let planShot = null;                  // 「照我的擺法」用的 3D 參考圖
 let afterSrc = null, afterIsMock = false;
-let SUGG = [];
 let serverReady = false;
 // 「照我的擺法」每個視角各自的結果：key = 風格｜視角｜擺法內容
 const RESULTS = new Map();
@@ -231,10 +230,6 @@ async function aiImage(prompt, images, mockBase) {
   // 照我的擺法：要求模型盡量貼近參考圖的構圖（模型不支援時，伺服器會自動拿掉再試）
   return callServer('/api/redesign', { images, prompt, model: $('#imgModel').value, quality: $('#imgQuality').value, fidelity: modeId === 'plan' ? 'high' : undefined });
 }
-async function aiText(prompt) {
-  if (provider() === 'mock') return mockText(prompt);
-  return callServer('/api/suggest', { prompt, model: $('#txtModel').value.trim() });
-}
 
 /* ---------- 模擬模式：不花錢，只用來展示流程 ---------- */
 async function mockImage(base) {
@@ -246,17 +241,6 @@ async function mockImage(base) {
   g.filter = filters[styleIdx]; g.drawImage(img, 0, 0);
   const src = c.toDataURL('image/jpeg', .85);
   return { image: src, up: base.blob.size, down: src.length * .75, openaiMs: null };
-}
-async function mockText(prompt) {
-  await sleep(500 + Math.random() * 600);
-  const sets = {
-    '日式無印': [['矮木床', 97, 200, 35, 0, '床低一點，房間看起來比較高、比較開闊'], ['木製收納櫃', 86, 40, 120, 0, '原木色配白牆，收雜物又不顯亂'], ['牆面層板', 80, 20, 3, 150, '把小東西收上牆，桌面更清爽'], ['亞麻地毯', 140, 200, 1, 0, '米色地毯把整體色調統一起來']],
-    '工業風':   [['鐵件書桌', 120, 60, 75, 0, '黑色鐵腳加木桌面是工業風的基本款'], ['鐵網層架', 90, 35, 180, 0, '開放式層架可以展示收藏'], ['鐵件吊櫃', 80, 30, 60, 160, '裝在書桌上方，不佔地板空間']],
-  };
-  const items = (sets[STYLES[styleIdx].zh] || [['橡木書桌', 120, 60, 75, 0, '淺色木頭讓房間看起來明亮'], ['布面單椅', 70, 75, 85, 0, '在角落做一個可以看書的位置'], ['白色吊櫃', 80, 35, 70, 160, '白色比較沒有壓迫感，又能收納'], ['圓形地毯', 120, 120, 1, 0, '圓形可以柔化方正的房間']])
-    .map(([name, w, d, h, z, reason]) => ({ name, w, d, h, z, reason }));
-  const text = JSON.stringify({ items });
-  return { text, up: byteLen(prompt), down: byteLen(text), openaiMs: null };
 }
 
 /* ---------- 給 AI 的指令 ---------- */
@@ -346,50 +330,6 @@ async function generateAllAngles() {
   toast(made ? '四個角落都生成好了，點下面的縮圖切換查看' : '四個角落都已經生成過了');
 }
 
-/* ---------- 推薦家具 ---------- */
-async function suggestFurniture() {
-  $('#aiErr').textContent = '';
-  const st = STYLES[styleIdx], rt = ROOM_TYPES.find(t => t.id === roomTypeId), extra = $('#extra').value.trim(), { W, L, H } = S.room;
-  const desc = arr => arr.map(o => `${WALLS[o.wall]}距端點 ${o.pos}cm、寬 ${o.width}cm`).join('；') || '無';
-  const prompt = `你是室內設計師。這是一間${rt.zh}，寬 ${W}cm × 長 ${L}cm（約 ${(W * L / 10000).toFixed(1)} 平方公尺），天花板高 ${H}cm。
-門：${desc(S.doors)}。窗戶：${desc(S.windows)}。
-目前已有家具：${S.furn.map(f => `${f.name} ${f.w}×${f.d}×${f.h}cm${f.z ? `（離地 ${f.z}cm）` : ''}`).join('、') || '無'}。
-請用「${st.zh}」風格，另外推薦 3 到 6 件適合這個房間大小、市面上買得到的家具（可參考 IKEA、無印良品的常見尺寸）。空間小的話，可以推薦吊櫃、牆面層板這類裝在牆上的家具。${extra ? '使用者的額外要求：' + extra : ''}
-所有落地家具（含已有的）總佔地不要超過房間面積的 45%，要留走道。
-只回傳 JSON：{"items":[{"name":"家具中文名稱","w":正面寬度cm整數,"d":深度cm整數,"h":高度cm整數,"z":底部離地高度cm整數（放在地上填0）,"reason":"一句中文說明為什麼適合"}]}`;
-  const btn = $('#genFurn'), t0 = performance.now();
-  setBusy(btn, true);
-  try {
-    const r = await aiText(prompt), ms = performance.now() - t0;
-    const clean = r.text.replace(/```json|```/g, '').trim();
-    const data = JSON.parse(clean.slice(clean.indexOf('{'), clean.lastIndexOf('}') + 1));
-    SUGG = (data.items || []).filter(x => x.name && x.w > 0 && x.d > 0)
-      .map(x => ({ name: x.name, reason: x.reason || '', w: Math.round(x.w), d: Math.round(x.d), h: Math.round(x.h || 50), z: Math.max(0, Math.round(x.z || 0)), status: null }));
-    renderSugg();
-    addLog('推薦家具', r, ms, true);
-  } catch (err) {
-    const msg = err instanceof SyntaxError ? 'AI 回傳的格式讀不懂，再按一次試試。' : err.message;
-    $('#aiErr').textContent = msg;
-    addLog('推薦家具', null, performance.now() - t0, false, msg);
-  }
-  setBusy(btn, false);
-}
-
-function renderSugg() {
-  if (!SUGG.length) { $('#suggList').innerHTML = '<li class="empty">AI 這次沒有推薦，換個風格或再按一次。</li>'; $('#addAll').hidden = true; return; }
-  $('#suggList').innerHTML = SUGG.map((s, i) => `
-    <li class="sitem ${s.status === 'ok' ? 'placed' : ''}">
-      <b>${esc(s.name)}</b>
-      <span class="dim">寬 ${s.w} × 深 ${s.d} × 高 ${s.h} cm${s.z ? `，裝在牆上（離地 ${s.z} cm）` : ''}</span>
-      <p>${esc(s.reason)}</p>
-      ${s.status === 'ok' ? '<span class="status ok">已放進房間</span>'
-        : s.status === 'no' ? '<span class="status no">放不下：會擋到門窗或走道，或房間不夠大</span>'
-        : `<button class="btn secondary" data-i="${i}">放進房間</button>`}
-    </li>`).join('');
-  $('#addAll').hidden = !SUGG.some(s => !s.status);
-  $('#viewPlaced').hidden = !SUGG.some(s => s.status === 'ok');
-}
-function placeSugg(i) { const s = SUGG[i]; s.status = addFurniture(s.name, s.w, s.d, s.h, s.z) ? 'ok' : 'no'; }
 
 /* ---------- 設定 ---------- */
 function onProvider(silent) {
@@ -426,12 +366,4 @@ function bindAI() {
   $('#genImg').onclick = generateImage;
   $('#genAll').onclick = generateAllAngles;
   $('#compare').addEventListener('click', e => { if (e.target.closest('[data-gen-here]')) generateImage(); });
-  $('#genFurn').onclick = suggestFurniture;
-  $('#suggList').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { placeSugg(+b.dataset.i); renderSugg(); } };
-  $('#addAll').onclick = () => {
-    SUGG.forEach((s, i) => !s.status && placeSugg(i));
-    renderSugg();
-    const n = SUGG.filter(s => s.status === 'ok').length;
-    toast(`放進了 ${n} 件，${SUGG.length - n} 件放不下`);
-  };
 }
