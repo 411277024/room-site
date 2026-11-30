@@ -68,8 +68,15 @@ function matchProducts(f, limit = 2) {
     const styleOk = p.styles.includes(styleIdx);
     // 「幫我挑家具」挑的那件商品（尺寸沒被改過）排第一個
     const chosen = f.pid === p.url && pw === f.w && pd === f.d;
-    return { p, pw, pd, bigger, styleOk, score: diff - (styleOk ? 0.35 : 0) + (bigger > 5 ? 0.3 : 0) - (chosen ? 10 : 0) };
-  }).sort((a, b) => a.score - b.score).slice(0, limit);
+    // 尺寸「合適」：不比你排的大超過 5 cm，大小也不能差太多
+    const fits = bigger <= 5 && diff < 0.8;
+    return { p, pw, pd, bigger, styleOk, fits, chosen, score: diff + (bigger > 5 ? 0.3 : 0) };
+  }).sort((a, b) =>
+    (b.chosen - a.chosen) ||                                   // 1. 挑家具時選的那件
+    ((b.styleOk && b.fits) - (a.styleOk && a.fits)) ||         // 2. 風格對、尺寸也合適
+    (b.fits - a.fits) ||                                       // 3. 尺寸合適
+    (a.score - b.score)                                        // 4. 尺寸最接近
+  ).slice(0, limit);
 }
 const money = n => 'NT$' + n.toLocaleString('zh-TW');
 
@@ -87,12 +94,14 @@ function renderShop(A = analyze()) {
       const q = `${ss.kw} ${f.name} ${f.w}x${f.d}`;
       const picks = matchProducts(f);
       if (picks[0]) { total += picks[0].p.price * n; priced++; }
-      const prod = picks.length ? picks.map(({ p, pw, pd, bigger, styleOk }, pi) => `
+      const noStyle = picks.length && !picks.some(x => x.styleOk && x.fits)
+        ? `<span class="dim">沒有符合「${esc(st.zh)}」又尺寸合適的商品，以下依尺寸推薦</span>` : '';
+      const prod = noStyle + (picks.length ? picks.map(({ p, pw, pd, bigger, styleOk }, pi) => `
         <div class="prod">
           <a href="${p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(p.series)}</b> ${esc(p.desc)}</a>
           <span class="prod-meta">${money(p.price)}・${pw}×${pd}×${p.h} cm${styleOk ? '・<em>適合這個風格</em>' : ''}${bigger > 5 ? `・<span class="bad">比你排的大 ${Math.round(bigger)} cm</span>` : ''}</span>
           <button class="ghost-btn tiny" data-apply="${ri}" data-pick="${pi}" title="把房間裡這件家具改成這個商品的真實尺寸">套用尺寸</button>
-        </div>`).join('') : '<span class="dim">沒有對應的商品資料</span>';
+        </div>`).join('') : '<span class="dim">沒有對應的商品資料</span>');
       return `<tr>
         <td><b>${esc(f.name)}</b>${issue ? `<br><span class="bad">還沒解決：${esc(issue)}</span>` : ''}</td>
         <td class="num">${n}</td>
