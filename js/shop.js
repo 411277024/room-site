@@ -48,35 +48,91 @@ function shopRows() {
   return [...groups.values()];
 }
 
+/* ---------- 推薦實際商品（js/catalog-data.js，IKEA 官網資料） ----------
+   找同種類、尺寸最接近你排的大小的商品；符合目前風格的優先 */
+const CATALOG_KIND = { bed: ['bed'], wardrobe: ['wardrobe'], sofa: ['sofa'], bookshelf: ['bookshelf'], desk: ['desk'], vanity: ['desk'],
+  chair: ['chair', 'armchair'], nightstand: ['nightstand'], coffee: ['coffee'], tvstand: ['tvstand'], rug: ['rug'],
+  wallshelf: ['wallshelf'], mirror: ['mirror'], table: ['table'], cabinet: ['cabinet'] };
+function matchProducts(f, limit = 2) {
+  if (typeof CATALOG === 'undefined') return [];
+  let kinds = CATALOG_KIND[furnKind(f)] || [];
+  if (furnKind(f) === 'cabinet' && isHanging(f)) kinds = ['wallshelf'];     // 吊櫃：找壁掛收納
+  if (furnKind(f) === 'chair') kinds = /單椅|扶手|沙發椅/.test(f.name) ? ['armchair'] : ['chair'];
+  return CATALOG.items.filter(p => kinds.includes(p.kind)).map(p => {
+    const rel = (a, b) => Math.abs(a - b) / Math.max(b, 1);
+    // 正面寬和深可能和你擺的方向相反（例如地毯），兩種都試
+    const diff = Math.min(rel(p.w, f.w) + rel(p.d, f.d), rel(p.d, f.w) + rel(p.w, f.d)) + (furnKind(f) === 'rug' ? 0 : 0.4 * rel(p.h, f.h));
+    const swap = rel(p.d, f.w) + rel(p.w, f.d) < rel(p.w, f.w) + rel(p.d, f.d);
+    const pw = swap ? p.d : p.w, pd = swap ? p.w : p.d;
+    const bigger = Math.max(pw - f.w, pd - f.d);
+    const styleOk = p.styles.includes(styleIdx);
+    return { p, pw, pd, bigger, styleOk, score: diff - (styleOk ? 0.35 : 0) + (bigger > 5 ? 0.3 : 0) };
+  }).sort((a, b) => a.score - b.score).slice(0, limit);
+}
+const money = n => 'NT$' + n.toLocaleString('zh-TW');
+
 function renderShop(A = analyze()) {
   const box = $('#shopTable'); if (!box) return;
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
   $('#shopStyle').textContent = `目前風格：${st.zh}（${ss.tip}）`;
   const rows = shopRows();
-  if (!rows.length) { box.innerHTML = '<tbody><tr><td class="empty">房間還是空的，放進家具後這裡會列出要買的東西。</td></tr></tbody>'; return; }
-  box.innerHTML = `<thead><tr><th>家具</th><th>數量</th><th>尺寸（寬×深×高）</th><th>買的時候注意</th><th>找找看</th></tr></thead><tbody>` +
-    rows.map(({ f, n, ids }) => {
+  if (!rows.length) { box.innerHTML = '<tbody><tr><td class="empty">房間還是空的，放進家具後這裡會列出要買的東西。</td></tr></tbody>'; $('#shopTotal').textContent = ''; return; }
+  let total = 0, priced = 0;
+  box.innerHTML = `<thead><tr><th>家具</th><th>數量</th><th>你排的尺寸（寬×深×高）</th><th>推薦的實際商品（IKEA）</th><th>買的時候注意</th><th>其他地方找</th></tr></thead><tbody>` +
+    rows.map(({ f, n, ids }, ri) => {
       const kind = furnKind(f), issue = ids.map(id => A.issues[id]?.[0]).find(Boolean);
       const size = `${f.w}×${f.d}×${f.h} cm${zOf(f) ? `，裝在離地 ${zOf(f)} cm` : ''}`;
       const q = `${ss.kw} ${f.name} ${f.w}x${f.d}`;
+      const picks = matchProducts(f);
+      if (picks[0]) { total += picks[0].p.price * n; priced++; }
+      const prod = picks.length ? picks.map(({ p, pw, pd, bigger, styleOk }, pi) => `
+        <div class="prod">
+          <a href="${p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(p.series)}</b> ${esc(p.desc)}</a>
+          <span class="prod-meta">${money(p.price)}・${pw}×${pd}×${p.h} cm${styleOk ? '・<em>適合這個風格</em>' : ''}${bigger > 5 ? `・<span class="bad">比你排的大 ${Math.round(bigger)} cm</span>` : ''}</span>
+          <button class="ghost-btn tiny" data-apply="${ri}" data-pick="${pi}" title="把房間裡這件家具改成這個商品的真實尺寸">套用尺寸</button>
+        </div>`).join('') : '<span class="dim">沒有對應的商品資料</span>';
       return `<tr>
         <td><b>${esc(f.name)}</b>${issue ? `<br><span class="bad">還沒解決：${esc(issue)}</span>` : ''}</td>
         <td class="num">${n}</td>
         <td class="num">${size}</td>
+        <td class="prods">${prod}</td>
         <td class="tip">${esc(KIND_TIP[kind] || '尺寸寧可小一點，不要比排的還大')}</td>
         <td class="links">${shopLinks(q).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`).join('')}</td>
       </tr>`;
     }).join('') + '</tbody>';
+  $('#shopTotal').innerHTML = priced
+    ? `預估總價（每件選第一個推薦）：<b>${money(total)}</b>${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
+      + (typeof CATALOG !== 'undefined' ? `<br><span class="dim">商品資料抓自 ${esc(CATALOG.source)}（${esc(CATALOG.fetched)}），價格和尺寸會變動，以官網為準。「適合這個風格」是依商品顏色和材質推估的。</span>` : '')
+    : '';
+}
+
+/* 套用商品尺寸：把同一列的家具都改成那件商品的寬、深、高 */
+function applyProductSize(rowIdx, pickIdx) {
+  const row = shopRows()[rowIdx]; if (!row) return;
+  const pick = matchProducts(row.f)[pickIdx]; if (!pick) return;
+  row.ids.forEach(id => {
+    const f = S.furn.find(o => o.id === id); if (!f) return;
+    f.w = pick.pw; f.d = pick.pd; f.h = furnKind(f) === 'rug' ? f.h : pick.p.h;
+    const r = rectOf(f);
+    f.x = Math.min(Math.max(0, f.x), S.room.W - r.w); f.y = Math.min(Math.max(0, f.y), S.room.L - r.h);
+  });
+  refresh();
+  const is = analyze().issues[row.ids[0]];
+  toast(is?.length ? `已換成 ${pick.p.series} 的尺寸，但${is[0]}` : `已換成 ${pick.p.series} 的尺寸，放得下`, is?.length ? 'bad' : '');
 }
 
 function shopText() {
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
   const { W, L, H } = S.room;
   return [`房間改造購物清單（${st.zh}）`, `房間：寬 ${W} × 長 ${L} cm，天花板 ${H} cm`, `風格建議：${ss.tip}`, '',
-    ...shopRows().map(({ f, n }) => `□ ${f.name} ×${n}：${f.w}×${f.d}×${f.h} cm${zOf(f) ? `（離地 ${zOf(f)} cm）` : ''}`)].join('\n');
+    ...shopRows().map(({ f, n }) => {
+      const p = matchProducts(f, 1)[0]?.p;
+      return `□ ${f.name} ×${n}：${f.w}×${f.d}×${f.h} cm${zOf(f) ? `（離地 ${zOf(f)} cm）` : ''}${p ? `\n   推薦：IKEA ${p.series} ${p.desc} ${money(p.price)} ${p.url}` : ''}`;
+    })].join('\n');
 }
 
 function bindShop() {
+  $('#shopTable').addEventListener('click', e => { const b = e.target.closest('[data-apply]'); if (b) applyProductSize(+b.dataset.apply, +b.dataset.pick); });
   $('#copyShop').onclick = async () => {
     try { await navigator.clipboard.writeText(shopText()); toast('已複製購物清單，可以貼到記事本或 LINE'); }
     catch { toast('這個瀏覽器不能自動複製，請直接選取表格內容', 'bad'); }
