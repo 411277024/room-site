@@ -518,3 +518,11 @@ td.empty { color: var(--ink-soft); text-align: center; padding: 28px; white-spac
 .arrange .sub:first-of-type { margin-top: 2px; }
 .plan-note { background: #fff; border-left: 3px solid var(--oak-deep); padding: 6px 10px !important; }
 .cur-tag { font-size: 13px; color: #4f8f63; font-weight: 700; margin-top: 2px; }
+.need-row { display: flex; gap: 6px; margin-top: 8px; }
+.need-row input { flex: 1; min-width: 0; }
+.need-row .btn { width: auto !important; flex: none; padding: 7px 12px; }
+#needChips { margin-top: 2px; }
+#needResult:empty { display: none; }
+#needResult { margin-top: 8px; background: #fff; border-left: 3px solid var(--oak-deep); padding: 6px 10px; }
+.extra-hint { display: flex; flex-direction: column; gap: 8px; background: #fbf8f1; border: 1px solid var(--oak-deep); border-radius: var(--radius-s); padding: 10px 12px; font-size: 13px; }
+.extra-hint .btn { align-self: flex-start; padding: 6px 12px; font-size: 14px; }

@@ -397,7 +397,84 @@ function applyPlan(i, auto = false) {
   toast(auto ? `排好了！已套用方案 A（共 ${PLANS.length} 種，右邊可以換）` : `已換成方案 ${'ABC'[i]}，可以再拖曳微調`);
 }
 
+/* ---------- 依需求加家具：保留目前的擺法，只在剩下的空間加 ----------
+   每加一件都檢查：不撞、不擋門窗、不讓房間多出問題，否則就跳過 */
+const NEED_WORDS = [
+  ['storage', /收納|櫃|置物|東西很多|放東西|儲物/],
+  ['work', /書桌|工作|讀書|念書|唸書|辦公|電腦/],
+  ['relax', /休息|放鬆|看書角|閱讀|沙發|單椅|躺/],
+];
+const needsOf = text => NEED_WORDS.filter(([, re]) => re.test(text)).map(([k]) => k);
+// 每種需求要加的東西（依序嘗試）：[種類, 名稱, 離地高度]
+const NEED_ITEMS = {
+  storage: [['wallshelf', '吊櫃', 160], ['wallshelf', '牆面層板', 150], ['bookshelf', '書櫃', 0], ['cabinet', '收納櫃', 0], ['nightstand', '床頭櫃', 0], ['wallshelf', '牆面層板', 150]],
+  work: [['desk', '書桌', 0], ['chair', '椅子', 0], ['wallshelf', '牆面層板', 150]],
+  relax: [['armchair', '單椅', 0], ['rug', '地毯', 0]],
+};
+
+function addForNeeds(needs) {
+  const { W, L, H } = S.room, area = W * L, before = countIssues(analyze());
+  const placed = S.furn.map(f => ({ ...f, _kind: furnKind(f) }));
+  const added = [], swapped = [];
+  const rand = seeded(42);
+  const footprint = list => list.filter(blocksWalk).reduce((s, f) => s + f.w * f.d, 0);
+  const has = k => placed.some(o => o._kind === k);
+  const ok = list => countIssues(analyze(list.map(({ _kind, ...f }) => f))) <= before;
+
+  if (needs.includes('storage')) {
+    // 床換成差不多大的收納床（附抽屜、床底收納盒）
+    placed.filter(o => o._kind === 'bed').forEach(bed => {
+      const pool = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === 'bed' && /抽屜|收納/.test(p.desc));
+      const cand = pool.map(p => ({ p, d: Math.abs(p.w - bed.w) + Math.abs(p.d - bed.d) - (p.styles.includes(styleIdx) ? 15 : 0) })).sort((a, b) => a.d - b.d)[0];
+      if (!cand || Math.abs(cand.p.w - bed.w) > 40) return;
+      const old = { w: bed.w, d: bed.d, x: bed.x, y: bed.y, pid: bed.pid };   // 換不進去要整個還原（包含位置）
+      bed.w = cand.p.w; bed.d = cand.p.d; bed.pid = cand.p.url;
+      const r = rectOf(bed);
+      bed.x = Math.min(Math.max(0, bed.x), W - r.w); bed.y = Math.min(Math.max(0, bed.y), L - r.h);
+      if (placed.some(o => o.id !== bed.id && collide(bed, o)) || !ok(placed)) Object.assign(bed, old);
+      else swapped.push(`${bed.name}換成 IKEA ${cand.p.series} 收納床`);
+    });
+  }
+  let id = Math.max(nextId, ...placed.map(f => f.id + 1));
+  for (const need of needs) {
+    for (const [kind, name, z] of NEED_ITEMS[need]) {
+      if (need === 'work' && kind === 'desk' && has('desk')) continue;
+      if (need === 'work' && kind === 'chair' && placed.some(o => o._kind === 'chair' && o.name === '椅子')) continue;
+      if (kind === 'rug' && has('rug')) continue;
+      if (kind === 'armchair' && placed.some(o => o.name === '單椅')) continue;
+      if (kind === 'nightstand' && placed.filter(o => o._kind === 'nightstand').length >= 2) continue;
+      const p = pickProduct(kind, {}), [w, d, h] = p ? [p.w, p.d, p.h] : FALLBACK[kind];
+      const f = { id: id, name, w, d, h, z: z ? Math.min(z, H - h - 10) : 0, x: 0, y: 0, rot: 0, ...(p ? { pid: p.url } : {}) };
+      if (!isHanging(f) && footprint([...placed, f]) > area * 0.5) continue;
+      const spot = bestSpot(f, furnKind(f), placed, rand);
+      if (!spot) continue;
+      const t = { ...spot.t, _kind: furnKind(f) };
+      if (!ok([...placed, t])) continue;
+      placed.push(t); added.push(name); id++;
+    }
+  }
+  nextId = Math.max(nextId, id);
+  if (!added.length && !swapped.length) return { added, swapped };
+  S.furn = placed.map(({ _kind, ...f }) => f);
+  S.selected = null;
+  refresh();
+  return { added, swapped };
+}
+
+function runNeeds(text) {
+  const needs = needsOf(text);
+  if (!needs.length) { toast('看不懂這個需求，可以試試「多一點收納」「要有工作區」「要有休息角落」', 'bad'); return; }
+  const { added, swapped } = addForNeeds(needs);
+  const parts = [...swapped, ...(added.length ? [`加了 ${added.join('、')}`] : [])];
+  const msg = parts.length ? `依「${text}」：${parts.join('；')}。原本的擺法沒動，不喜歡可以按 ↶ 復原。` : `依「${text}」找不到不擋路、不撞到的位置可以再加了，房間可能已經太滿。`;
+  $('#needResult').textContent = msg;
+  toast(parts.length ? '已依需求加好家具' : '房間沒有空間再加了', parts.length ? '' : 'bad');
+}
+
 function bindArrange() {
+  $('#needGo').onclick = () => runNeeds($('#needText').value.trim());
+  $('#needChips').onclick = e => { const b = e.target.closest('[data-need]'); if (b) { $('#needText').value = b.dataset.need; runNeeds(b.dataset.need); } };
+  $('#needText').addEventListener('keydown', e => { if (e.key === 'Enter') runNeeds($('#needText').value.trim()); });
   $('#autoArrange').onclick = runArrange;
   $('#pickArrange').onclick = runPickAndArrange;
   $('#pickRoom').innerHTML = ROOM_TYPES.map(t => `<option value="${t.id}">${t.zh}</option>`).join('');

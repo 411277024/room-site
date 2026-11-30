@@ -249,7 +249,9 @@ async function mockImage(base) {
 function buildImagePrompt(hasPhotoRef, hasAngleRef) {
   const st = STYLES[styleIdx], room = ROOM_TYPES.find(t => t.id === roomTypeId).en, extra = $('#extra').value.trim();
   const keepShell = 'Walls, ceiling height, windows and doors must stay in exactly the same positions; do not add or remove windows or doors.';
-  const userReq = extra ? `The user's own request has high priority (written in Traditional Chinese): ${extra}` : '';
+  const userReq = !extra ? '' : modeId === 'plan'
+    ? `The user's own request (written in Traditional Chinese), to be reflected through decor, colours, lighting and small accessories only, without changing the furniture layout: ${extra}`
+    : `The user's own request has high priority (written in Traditional Chinese): ${extra}`;
   const realism = 'Furniture sizes must be realistic for the room. Do not draw any text, labels or numbers.';
   const p = {
     style: [`Redesign the interior of this exact ${room} in ${st.en}.`, 'Keep the same camera angle and perspective.', keepShell,
@@ -366,6 +368,18 @@ function bindAI() {
   $('#maxSide').onchange = prepPhoto;
   $('#provider').onchange = () => onProvider(false);
   $('#genImg').onclick = generateImage;
+  // 額外要求裡有「收納、工作區、休息」這類會改到擺放的需求：提示到規劃擺放真的加
+  const checkExtra = () => { $('#extraHint').hidden = !(modeId === 'plan' && typeof needsOf === 'function' && needsOf($('#extra').value).length); };
+  $('#extra').addEventListener('input', checkExtra);
+  $('#modes').addEventListener('click', () => setTimeout(checkExtra));
+  $('#extraToPlan').onclick = () => {
+    const text = $('#extra').value.trim();
+    showView('plan');
+    $('#needText').value = text;
+    runNeeds(text);
+    $('.arrange').open = true;
+    $('#needResult').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
   $('#genAll').onclick = generateAllAngles;
   $('#compare').addEventListener('click', e => { if (e.target.closest('[data-gen-here]')) generateImage(); });
 }

@@ -168,6 +168,18 @@
               <label class="check"><input type="checkbox" id="pickKeep" checked>保留房間裡現有的家具</label>
             </div>
             <button class="btn" id="pickArrange">幫我挑家具＋排好</button>
+            <h3 class="sub">有什麼需求？</h3>
+            <p class="note">保留目前的擺法，只在剩下的空間加家具（都是 IKEA 真實商品），不會擋路、不會撞到。</p>
+            <div class="chips" id="needChips">
+              <button class="chip" data-need="多一點收納">多一點收納</button>
+              <button class="chip" data-need="要有工作區">要有工作區</button>
+              <button class="chip" data-need="要有休息角落">要有休息角落</button>
+            </div>
+            <div class="need-row">
+              <input id="needText" placeholder="例如：要很多收納、想要讀書的地方">
+              <button class="btn secondary" id="needGo">加進去</button>
+            </div>
+            <p class="note" id="needResult" role="status"></p>
             <h3 class="sub">家具都選好了，只是不會排</h3>
             <p class="note">把想放的家具都加進房間（點下面「加入家具」），再按這個。會一起考慮床頭櫃放床邊、椅子放書桌前、茶几放沙發前、書桌靠窗…</p>
             <button class="btn secondary" id="autoArrange">只重排現有的</button>
@@ -262,8 +274,12 @@
           <div class="styles" id="styles" role="radiogroup" aria-label="選擇風格"></div>
 
           <label class="field">額外要求（可不填）
-            <input id="extra" placeholder="例如：要很多收納、保留原本的床">
+            <input id="extra" placeholder="例如：溫暖一點的燈光、多一些植物">
           </label>
+          <div class="extra-hint" id="extraHint" hidden>
+            <span>這個需求會改到家具擺放，AI 氛圍圖只會參考。要在 3D 裡真的加進去嗎？</span>
+            <button class="btn secondary" id="extraToPlan">到規劃擺放幫我加</button>
+          </div>
 
           <div class="actions">
             <button class="btn" id="genImg">產生改造圖</button>
