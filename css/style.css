@@ -517,3 +517,4 @@ td.empty { color: var(--ink-soft); text-align: center; padding: 28px; white-spac
 .pick-row .check input { width: auto; }
 .arrange .sub:first-of-type { margin-top: 2px; }
 .plan-note { background: #fff; border-left: 3px solid var(--oak-deep); padding: 6px 10px !important; }
+.cur-tag { font-size: 13px; color: #4f8f63; font-weight: 700; margin-top: 2px; }

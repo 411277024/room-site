@@ -352,8 +352,9 @@ async function makePlans(btn, items) {
   await sleep(30);
   try {
     PLANS = await arrangeOptions(36, items);
-    // 每個方案拍一張 3D 縮圖（暫時換成那個方案的家具，拍完換回來）
+    // 每個方案拍一張 3D 縮圖（暫時換成那個方案的家具；拍的時候畫面暫停，不會閃）
     const keep = S.furn, keepSel = S.selected;
+    window.Room3D?.setHold?.(true);
     for (const p of PLANS) {
       p.thumb = null;
       if (window.Room3D?.ok) {
@@ -363,9 +364,11 @@ async function makePlans(btn, items) {
       }
     }
     S.furn = keep; S.selected = keepSel;
-    window.Room3D?.update(analyze());
-    renderPlans();
+    // 直接套用最好的方案 A（原本的擺法可以按 ↶ 復原），右邊可以換 B、C
+    if (PLANS.length) applyPlan(0, true);
+    else { window.Room3D?.update(analyze()); renderPlans(); }
   } finally {
+    window.Room3D?.setHold?.(false);
     setBusy(btn, false);
   }
 }
@@ -378,17 +381,20 @@ function renderPlans() {
         <b>方案 ${'ABC'[i]}</b>
         <span class="${p.issues ? 'bad' : 'ok'}">${p.issues ? `還有 ${p.issues} 個問題` : '檢查都通過'}・可走動 ${p.walk.toFixed(1)} m²</span>
         ${p.missing.length ? `<span class="bad">放不下：${p.missing.map(esc).join('、')}</span>` : ''}
-        <button class="btn small-btn" data-plan="${i}">用這個擺法</button>
+        ${i === PLAN_CUR ? '<span class="cur-tag">✓ 目前套用中</span>' : `<button class="btn small-btn" data-plan="${i}">換成這個</button>`}
       </div>
-    </div>`).join('') + (PLANS.length ? '<p class="note">套用後不喜歡，可以按 ↶ 復原回原本的擺法。</p>' : '');
+    </div>`).join('') + (PLANS.length ? '<p class="note">已經幫你套用了方案 A，可以點上面換成 B、C，或直接在 3D 裡拖曳微調。想回到原本的擺法，按 ↶ 復原。</p>' : '');
 }
 
-function applyPlan(i) {
+let PLAN_CUR = -1;
+function applyPlan(i, auto = false) {
   const p = PLANS[i]; if (!p) return;
   S.furn = p.list.map(f => ({ ...f }));
   S.selected = null;
+  PLAN_CUR = i;
   refresh();
-  toast(`已套用方案 ${'ABC'[i]}，可以再拖曳微調`);
+  renderPlans();
+  toast(auto ? `排好了！已套用方案 A（共 ${PLANS.length} 種，右邊可以換）` : `已換成方案 ${'ABC'[i]}，可以再拖曳微調`);
 }
 
 function bindArrange() {

@@ -776,10 +776,12 @@ function init() {
 
   /* ---------- 畫面更新：有變化才重畫 ---------- */
   let dirty = true;
+  let hold = false;                     // 「幫我排」拍縮圖時暫停，畫面才不會閃
+  const setHold = v => { hold = v; if (!v) dirty = true; };
   controls.addEventListener('change', () => { dirty = true; });
   (function tick() {
     requestAnimationFrame(tick);
-    if (!host.offsetParent) return;          // 不在畫面上就不畫
+    if (!host.offsetParent || hold) return;   // 不在畫面上、或正在拍縮圖時就不畫
     if (anim) { stepAnim(); dirty = true; }
     if (controls.update()) dirty = true;
     if (!dirty) return;
@@ -790,5 +792,5 @@ function init() {
   })();
 
   setTheme(typeof styleIdx === 'number' ? styleIdx : 0);
-  window.Room3D = { ok: true, update, snapshot, viewInfo, getPose, setPose, poseKey, cornerPose, clearGhost, focusSelected, resize, setTheme };
+  window.Room3D = { ok: true, update, snapshot, viewInfo, getPose, setPose, poseKey, cornerPose, clearGhost, focusSelected, resize, setTheme, setHold };
 }
