@@ -16,7 +16,8 @@ let nextId = 1;
 
 const CELL = 5;                                         // 動線檢查的格子大小（cm）
 const WALK_CLEAR = 150;                                 // 底部離地超過這個高度（約肩膀），人可以從下面走過
-const personR = () => Number($('#aisle').value) / 2;    // 走道寬的一半
+const walkCheck = () => $('#aisle').value !== '0';       // 走道寬選「不檢查」時，不管走不走得過去
+const personR = () => walkCheck() ? Number($('#aisle').value) / 2 : 15;    // 走道寬的一半（不檢查時只用來算可走動面積）
 
 // [名稱, 寬, 深, 高, 離地高度]
 const PRESETS = [
@@ -53,7 +54,7 @@ const VIEW_LOW = 80;     // 採光和視線：只看離地 80 cm 以上的部分
 const winZone = w => zoneOf(w, w.door ? 60 : 40);
 const winTop = w => (w.sill ?? 90) + (w.wh ?? 120);
 // 擋到出入口：可以進出的落地窗，前面 60 cm 內有會擋路的家具
-const blocksWinPath = (f, w) => !!w.door && blocksWalk(f) && overlap(rectOf(f), winZone(w));
+const blocksWinPath = (f, w) => walkCheck() && !!w.door && blocksWalk(f) && overlap(rectOf(f), winZone(w));
 // 擋到採光：在窗前，而且家具碰到窗戶「離地 80 cm 以上」那一段
 const blocksWinLight = (f, w) => !isFlat(f) && overlap(rectOf(f), zoneOf(w, 40)) &&
   zOf(f) < winTop(w) && zOf(f) + f.h > Math.max(w.sill ?? 90, VIEW_LOW);
@@ -110,7 +111,7 @@ function analyze(list = S.furn) {
     const i = Math.min(nx - 1, Math.max(0, Math.floor(p.x / CELL)));
     const j = Math.min(ny - 1, Math.max(0, Math.floor(p.y / CELL)));
     const k = j * nx + i;
-    if (blocked[k]) global.push(`門 ${n + 1} 一進來就被擋住，沒有 ${R * 2} cm 寬的走道。`);
+    if (blocked[k]) { if (walkCheck()) global.push(`門 ${n + 1} 一進來就被擋住，沒有 ${R * 2} cm 寬的走道。`); }
     else if (!reach[k]) { reach[k] = 1; queue.push(k); }
   });
   while (queue.length) {
@@ -125,7 +126,7 @@ function analyze(list = S.furn) {
   }
   // 可以進出的落地窗：從門口要走得到
   S.windows.forEach((w, n) => {
-    if (!w.door || !S.doors.length) return;
+    if (!w.door || !S.doors.length || !walkCheck()) return;
     const p = doorEntry(w);
     const i = Math.min(nx - 1, Math.max(0, Math.floor(p.x / CELL))), j = Math.min(ny - 1, Math.max(0, Math.floor(p.y / CELL)));
     if (!reach[j * nx + i]) global.push(`窗戶 ${n + 1} 設定成可以進出，但從門口走不到它，沒辦法到陽台。`);
@@ -148,7 +149,7 @@ function analyze(list = S.furn) {
     if (obstacles.some(r => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)) cover[k] = 0; else coverCount++;
   }
 
-  if (S.doors.length) list.forEach(f => {
+  if (S.doors.length && walkCheck()) list.forEach(f => {
     const r = rectOf(f), m = R + 10;
     const i0 = Math.max(0, Math.floor((r.x - m) / CELL)), i1 = Math.min(nx - 1, Math.floor((r.x + r.w + m) / CELL));
     const j0 = Math.max(0, Math.floor((r.y - m) / CELL)), j1 = Math.min(ny - 1, Math.floor((r.y + r.h + m) / CELL));
@@ -199,10 +200,39 @@ function autoPlace(f) {
     }
     return best?.t || null;
   };
-  if (isFlat(f)) return pickBest(middle.sort((a, b) => b.gap - a.gap), 300) || pickBest(wallSide, 300);
-  if (isHanging(f)) return pickBest(wallSide, 400);
-  middle.sort((a, b) => a.gap - b.gap);
-  return pickBest(wallSide, 400) || pickBest(middle, 300);
+  let best;
+  if (isFlat(f)) best = pickBest(middle.sort((a, b) => b.gap - a.gap), 300) || pickBest(wallSide, 300);
+  else if (isHanging(f)) best = pickBest(wallSide, 400);
+  else { middle.sort((a, b) => a.gap - b.gap); best = pickBest(wallSide, 400) || pickBest(middle, 300); }
+  return best || placeLoose(f);
+}
+
+/* 找不到「完全沒問題」的位置時：只要不撞到其他家具、不超出房間就放進去，
+   選新增問題最少的位置。要不要留走道、擋一點窗戶可不可以，讓使用者自己決定。 */
+function placeLoose(f) {
+  const { W, L } = S.room;
+  const ok = [];
+  for (const rot of [0, 1]) {
+    const w = rot ? f.d : f.w, h = rot ? f.w : f.d;
+    if (w > W || h > L) continue;
+    const xs = [], ys = [];
+    for (let x = 0; x <= W - w; x += 10) xs.push(x); if (xs.at(-1) !== W - w) xs.push(W - w);
+    for (let y = 0; y <= L - h; y += 10) ys.push(y); if (ys.at(-1) !== L - h) ys.push(L - h);
+    for (const x of xs) for (const y of ys) {
+      const t = { ...f, x, y, rot };
+      if (S.furn.some(o => collide(t, o))) continue;
+      if (isHanging(t) && !(rot ? (x === 0 || x === W - w) : (y === 0 || y === L - h))) continue;
+      ok.push({ t, touch: (x === 0) + (y === 0) + (x === W - w) + (y === L - h) });
+    }
+  }
+  let best = null;
+  const step = Math.max(1, Math.ceil(ok.length / 400));
+  for (let i = 0; i < ok.length; i += step) {
+    const c = ok[i], a = analyze([...S.furn, c.t]);
+    const score = -countIssues(a) * 100 + a.walkArea + c.touch * .15;
+    if (!best || score > best.score) best = { t: c.t, score };
+  }
+  return best?.t || null;
 }
 
 function addFurniture(name, w, d, h, z = 0) {
@@ -482,9 +512,14 @@ function renderPresets() {
 }
 
 function tryAdd(name, w, d, h, z = 0) {
+  const before = countIssues(analyze());
   const ok = addFurniture(name, w, d, h, z);
-  if (ok) toast(`已放入${ok.name}`);
-  else toast(`${name}放不下：找不到不擋門窗、不擋走道${z ? '、又能靠牆' : ''}的位置`, 'bad');
+  const A = ok ? analyze() : null;
+  const is = ok ? A.issues[ok.id] : [];
+  if (ok && is.length) toast(`已放入${ok.name}，但${is[0]}。可以拖曳調整位置`, 'bad');
+  else if (ok && countIssues(A) > before) toast(`已放入${ok.name}，但讓房間多了問題（${A.global[0] || '其他家具被擋住'}）。可以拖曳調整位置`, 'bad');
+  else if (ok) toast(`已放入${ok.name}`);
+  else toast(`${name}放不下：房間裡沒有空位了${z ? '（裝在牆上的要靠牆）' : ''}`, 'bad');
   return ok;
 }
 
