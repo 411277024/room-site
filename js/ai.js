@@ -106,6 +106,8 @@ async function updateModeUI() {
   $('#dropTitle').textContent = isPlan ? '（可選）加一張房間照片' : modeId === 'empty' ? '選擇空房間照片' : '選擇房間照片';
   $('#dropHint').textContent = isPlan ? '讓 AI 參考你房間真實的牆面、地板和光線' : '或把照片拖到這裡';
   $('#angleBar').hidden = !isPlan;
+  $('#shopWrap').hidden = !isPlan;        // 購物清單跟著 3D 排的家具，照片模式不顯示
+  if (isPlan && typeof renderShop === 'function') renderShop();
   if (isPlan) {
     const A = analyze(), n = countIssues(A);
     $('#planSourceText').innerHTML = !S.furn.length
@@ -300,7 +302,7 @@ async function generateImage() {
     const parts = [`${m.name}・${st.zh}：總共等了 ${(ms / 1000).toFixed(1)} 秒`];
     if (r.openaiMs != null) parts.push(`其中 OpenAI 處理 ${(r.openaiMs / 1000).toFixed(1)} 秒`);
     parts.push(`上傳 ${kb(r.up)} KB、下載 ${kb(r.down)} KB。拖曳中間的把手比較前後。`);
-    $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? '這是氛圍參考圖：AI 會自由發揮家具的樣子和位置，只用來看整體配色和感覺。實際怎麼擺、要買多大，請看「規劃擺放」的 3D 和購物清單。' : '');
+    $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? '這是氛圍參考圖：AI 會自由發揮家具的樣子和位置，只用來看整體配色和感覺。實際怎麼擺請看「規劃擺放」的 3D，要買什麼看下面的實際商品。' : '');
     if (key) { RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: $('#afterCap').textContent, pose: has3D() ? Room3D.getPose() : null }); renderShots(); }
     addLog(`改造圖・${m.name}`, { ...r, res }, ms, true);
     ok = true;

@@ -67,15 +67,20 @@ function matchProducts(f, limit = 2) {
     const bigger = Math.max(pw - f.w, pd - f.d);
     const styleOk = p.styles.includes(styleIdx);
     // 「幫我挑家具」挑的那件商品（尺寸沒被改過）排第一個
-    const chosen = f.pid === p.url && pw === f.w && pd === f.d;
+    // 換了風格之後，原本挑的那件不符合新風格就不再固定排第一
+    const chosen = f.pid === p.url && pw === f.w && pd === f.d && styleOk;
     // 尺寸「合適」：不比你排的大超過 5 cm，大小也不能差太多
     const fits = bigger <= 5 && diff < 0.8;
-    return { p, pw, pd, bigger, styleOk, fits, chosen, score: diff + (bigger > 5 ? 0.3 : 0) };
+    // 尺寸「相近」：各邊差不多在 2 成以內（真實床框通常比床墊大一點，這種也算）
+    const near = diff < 0.4;
+    return { p, pw, pd, bigger, styleOk, fits, near, chosen, score: diff + (bigger > 5 ? 0.3 : 0) };
   }).sort((a, b) =>
     (b.chosen - a.chosen) ||                                   // 1. 挑家具時選的那件
-    ((b.styleOk && b.fits) - (a.styleOk && a.fits)) ||         // 2. 風格對、尺寸也合適
-    (b.fits - a.fits) ||                                       // 3. 尺寸合適
-    (a.score - b.score)                                        // 4. 尺寸最接近
+    ((b.styleOk && b.fits) - (a.styleOk && a.fits)) ||         // 2. 風格對、尺寸放得下
+    ((b.styleOk && b.near) - (a.styleOk && a.near)) ||         // 3. 風格對、尺寸相近
+    (b.fits - a.fits) ||                                       // 4. 尺寸放得下
+    (b.near - a.near) ||                                       // 5. 尺寸相近
+    (a.score - b.score)                                        // 6. 尺寸最接近
   ).slice(0, limit);
 }
 const money = n => 'NT$' + n.toLocaleString('zh-TW');
@@ -83,7 +88,7 @@ const money = n => 'NT$' + n.toLocaleString('zh-TW');
 function renderShop(A = analyze()) {
   const box = $('#shopTable'); if (!box) return;
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
-  $('#shopStyle').textContent = `目前風格：${st.zh}（${ss.tip}）`;
+  $('#shopStyle').textContent = `先找尺寸和你排的差不多的，再挑符合「${st.zh}」的（${ss.tip}）。換上面的風格，推薦也會跟著換。`;
   const rows = shopRows();
   if (!rows.length) { box.innerHTML = '<tbody><tr><td class="empty">房間還是空的，放進家具後這裡會列出要買的東西。</td></tr></tbody>'; $('#shopTotal').textContent = ''; return; }
   let total = 0, priced = 0;
@@ -94,7 +99,7 @@ function renderShop(A = analyze()) {
       const q = `${ss.kw} ${f.name} ${f.w}x${f.d}`;
       const picks = matchProducts(f);
       if (picks[0]) { total += picks[0].p.price * n; priced++; }
-      const noStyle = picks.length && !picks.some(x => x.styleOk && x.fits)
+      const noStyle = picks.length && !picks.some(x => x.styleOk && (x.fits || x.near))
         ? `<span class="dim">沒有符合「${esc(st.zh)}」又尺寸合適的商品，以下依尺寸推薦</span>` : '';
       const prod = noStyle + (picks.length ? picks.map(({ p, pw, pd, bigger, styleOk }, pi) => `
         <div class="prod">
@@ -128,6 +133,7 @@ function applyProductSize(rowIdx, pickIdx) {
     f.x = Math.min(Math.max(0, f.x), S.room.W - r.w); f.y = Math.min(Math.max(0, f.y), S.room.L - r.h);
   });
   refresh();
+  if ($('#view-ai').classList.contains('is-active')) updateModeUI();     // 換風格頁：重拍「你的擺法」
   const is = analyze().issues[row.ids[0]];
   toast(is?.length ? `已換成 ${pick.p.series} 的尺寸，但${is[0]}` : `已換成 ${pick.p.series} 的尺寸，放得下`, is?.length ? 'bad' : '');
 }
