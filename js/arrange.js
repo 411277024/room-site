@@ -36,7 +36,7 @@ function furnKind(f) {
 }
 
 // 放的順序：主角先放，跟著主角的（床頭櫃、椅子、茶几）後放，地毯最後
-const KIND_ORDER = { bed: 0, wardrobe: 1, sofa: 2, bookshelf: 3, desk: 4, vanity: 4, table: 4, tvstand: 5, cabinet: 6, mirror: 7, generic: 7, lamp: 8, plant: 8, nightstand: 9, chair: 9, coffee: 9, tv: 10, wallshelf: 10, ac: 10, rug: 11 };
+const KIND_ORDER = { bed: 0, wardrobe: 1, sofa: 2, bookshelf: 3, desk: 4, vanity: 4, table: 4, tvstand: 5, cabinet: 6, mirror: 7, generic: 7, lamp: 8, plant: 8, coffee: 8.6, nightstand: 9, chair: 9.4, tv: 10, wallshelf: 10, ac: 10, rug: 11 };
 const WALL_LOVER = new Set(['bed', 'wardrobe', 'bookshelf', 'desk', 'vanity', 'tvstand', 'cabinet', 'mirror', 'sofa', 'nightstand', 'tv', 'wallshelf', 'ac', 'lamp', 'plant']);
 
 const seeded = seed => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -64,6 +64,35 @@ function backToWall(f) {
   return r.x + r.w >= W - 0.5;
 }
 
+/* 使用空間：家具正面要留給人用的地方（開衣櫃門、坐書桌、坐沙發放腳…）
+   這塊地方不能被其他家具佔住；例外是本來就該在那裡的（書桌前的椅子、沙發前的茶几） */
+const CLEAR = { wardrobe: 60, desk: 60, vanity: 55, bookshelf: 40, tvstand: 35, cabinet: 45, sofa: 40, nightstand: 20, table: 55 };
+const ALLOW_FRONT = { desk: ['chair'], vanity: ['chair'], table: ['chair'], sofa: ['coffee', 'chair'], tvstand: [] };
+function frontZone(f, depth) {
+  const r = rectOf(f), d = frontDir(f);
+  if (d.y === 1) return { x: r.x, y: r.y + r.h, w: r.w, h: depth };
+  if (d.y === -1) return { x: r.x, y: r.y - depth, w: r.w, h: depth };
+  if (d.x === 1) return { x: r.x + r.w, y: r.y, w: depth, h: r.h };
+  return { x: r.x - depth, y: r.y, w: depth, h: r.h };
+}
+const onFloor = f => !isFlat(f) && !isHanging(f);
+// 佔到別人的使用空間、或自己的使用空間被佔住，扣分（依重疊比例）
+function clearancePenalty(t, kind, placed) {
+  if (!onFloor(t)) return 0;
+  const r = rectOf(t);
+  let p = 0;
+  if (CLEAR[kind]) {
+    const z = frontZone(t, CLEAR[kind]), za = Math.max(1, z.w * z.h);
+    placed.forEach(o => { if (onFloor(o) && !(ALLOW_FRONT[kind] || []).includes(o._kind)) p += (overlapArea(z, rectOf(o)) / za) * 10; });
+  }
+  placed.forEach(o => {
+    if (!CLEAR[o._kind] || !onFloor(o) || (ALLOW_FRONT[o._kind] || []).includes(kind)) return;
+    const z = frontZone(o, CLEAR[o._kind]);
+    p += (overlapArea(z, r) / Math.max(1, z.w * z.h)) * 10;
+  });
+  return p;
+}
+
 /* 一個候選位置的分數：越高越好 */
 function spotScore(t, kind, placed) {
   const r = rectOf(t), c = centerOf(r), { W, L } = S.room;
@@ -79,12 +108,16 @@ function spotScore(t, kind, placed) {
   if (WALL_LOVER.has(kind)) s += backToWall(t) ? 6 : touch ? 1.5 : 0;
   if (['bed', 'wardrobe', 'bookshelf'].includes(kind) && touch >= 2) s += 2;
   // 房間中央留空（地毯、茶几、椅子例外）
-  if (!['rug', 'coffee', 'chair'].includes(kind) && !isHanging(t)) {
+  if (!['rug', 'coffee', 'chair', 'table'].includes(kind) && !isHanging(t)) {
     const zone = { x: W * 0.3, y: L * 0.3, w: W * 0.4, h: L * 0.4 };
     s -= (overlapArea(r, zone) / Math.max(1, r.w * r.h)) * 5;
   }
   // 門口附近（進門的那一塊）不要放東西
   if (!isHanging(t) && kind !== 'rug') S.doors.forEach(d => { const e = doorEntry(d); if (dist(e, c) < Math.max(r.w, r.h) / 2 + 70) s -= 4; });
+  // 使用空間（衣櫃門前、書桌前、沙發前…）要留出來
+  s -= clearancePenalty(t, kind, placed);
+  // 牆上的東西不要裝在床的正上方（電視、吊櫃、冷氣會壓迫、也有掉落的危險）
+  if (isHanging(t) && placed.some(o => o._kind === 'bed' && overlap(rectOf(o), r))) s -= kind === 'wallshelf' ? 5 : 12;
 
   const pull = (target, weight, scale) => { if (target) s += weight - dist(c, target) / scale; };
   switch (kind) {
@@ -98,24 +131,56 @@ function spotScore(t, kind, placed) {
       }
       break;
     }
-    case 'chair': {          // 書桌、梳妝台、餐桌的正前方
+    case 'chair': {
       const desk = nearest(['desk', 'vanity', 'table']);
-      if (desk) { const fp = frontPoint(desk), d = frontDir(desk); pull({ x: fp.x + d.x * (Math.min(r.w, r.h) / 2 - 8), y: fp.y + d.y * (Math.min(r.w, r.h) / 2 - 8) }, 12, 6); }
+      if (desk && desk._kind === 'table') {   // 餐桌：椅子分散在四邊
+        const tr = rectOf(desk), tc = centerOf(tr), k = Math.min(r.w, r.h) / 2 - 8;
+        const spots = [{ x: tc.x, y: tr.y - k }, { x: tc.x, y: tr.y + tr.h + k }, { x: tr.x - k, y: tc.y }, { x: tr.x + tr.w + k, y: tc.y }];
+        s += 12 - Math.min(...spots.map(q => dist(q, c))) / 6;
+      } else if (desk) {       // 書桌、梳妝台的正前方
+        const fp = frontPoint(desk), d = frontDir(desk);
+        pull({ x: fp.x + d.x * (Math.min(r.w, r.h) / 2 - 8), y: fp.y + d.y * (Math.min(r.w, r.h) / 2 - 8) }, 12, 6);
+      } else {                 // 客廳的單椅：放在茶几或沙發旁邊，圍成一個聊天的角落
+        const sofa = nearest(['sofa']), ct = nearest(['coffee']);
+        let spots = [];
+        if (ct) {                // 茶几旁邊（和沙發同一個方向的兩側）
+          const cr = rectOf(ct), cc = centerOf(cr), sd = frontDir(sofa || ct);
+          spots = sd.y ? [{ x: cr.x - 25 - r.w / 2, y: cc.y }, { x: cr.x + cr.w + 25 + r.w / 2, y: cc.y }]
+            : [{ x: cc.x, y: cr.y - 25 - r.h / 2 }, { x: cc.x, y: cr.y + cr.h + 25 + r.h / 2 }];
+        } else if (sofa) {       // 沒有茶几：放在沙發斜前方
+          const sr = rectOf(sofa), fp = frontPoint(sofa), d = frontDir(sofa), off = 60 + Math.max(r.w, r.h) / 2;
+          spots = d.y ? [{ x: sr.x - r.w / 2, y: fp.y + d.y * off }, { x: sr.x + sr.w + r.w / 2, y: fp.y + d.y * off }]
+            : [{ x: fp.x + d.x * off, y: sr.y - r.h / 2 }, { x: fp.x + d.x * off, y: sr.y + sr.h + r.h / 2 }];
+        }
+        if (spots.length) s += 16 - Math.min(...spots.map(q => dist(q, c))) / 6;
+      }
       break;
     }
-    case 'coffee': {         // 沙發前面 40 cm
-      const sofa = nearest(['sofa', 'bed']);
-      if (sofa) { const fp = frontPoint(sofa), d = frontDir(sofa); pull({ x: fp.x + d.x * (40 + r.w / 2), y: fp.y + d.y * (40 + r.h / 2) }, 12, 6); }
+    case 'coffee': {         // 沙發前面 40 cm，長邊和沙發平行
+      const sofa = nearest(['sofa']) || nearest(['bed']);
+      if (sofa) {
+        const fp = frontPoint(sofa), d = frontDir(sofa);
+        pull({ x: fp.x + d.x * (40 + r.w / 2), y: fp.y + d.y * (40 + r.h / 2) }, 12, 6);
+        const sr = rectOf(sofa), sofaLongX = sr.w >= sr.h, mineLongX = r.w >= r.h;
+        if (sofaLongX === mineLongX) s += 4;
+      }
       break;
     }
-    case 'tvstand': case 'tv': {   // 面對沙發（沒有沙發就面對床）
+    case 'tvstand': case 'tv': {   // 在沙發（沒有沙發就是床）對面的牆，而且正面朝著它
       const seat = nearest(['sofa']) || nearest(['bed']);
-      if (seat) {
+      const stand = kind === 'tv' ? nearest(['tvstand']) : null;
+      if (stand) {                 // 壁掛電視：裝在電視櫃正上方
+        const sr = rectOf(stand);
+        s += overlap(sr, r) ? 16 - Math.abs(centerOf(sr).x - c.x) / 10 - Math.abs(centerOf(sr).y - c.y) / 10 : -6;
+      } else if (seat) {
         const sc = centerOf(rectOf(seat)), d = frontDir(seat);
         const target = d.y ? { x: sc.x, y: d.y === 1 ? L - r.h / 2 : r.h / 2 } : { x: d.x === 1 ? W - r.w / 2 : r.w / 2, y: sc.y };
-        pull(target, 10, 12);
+        pull(target, 12, 10);
+        // 電視的正面要朝著座位，距離至少 150 cm 才看得舒服
+        const fd = frontDir(t), v = { x: sc.x - c.x, y: sc.y - c.y }, len = Math.hypot(v.x, v.y) || 1;
+        s += (fd.x * v.x + fd.y * v.y) / len > 0.6 ? 4 : -8;
+        if (len < 150) s -= 4;
       }
-      if (kind === 'tv') { const stand = nearest(['tvstand']); if (stand && overlap(rectOf(stand), r)) s += 6; }
       break;
     }
     case 'rug': {            // 沙發和茶几下面；沒有的話放在房間空著的地方
@@ -135,7 +200,7 @@ function spotScore(t, kind, placed) {
     }
     case 'wallshelf': case 'cabinet': {
       if (isHanging(t)) {     // 吊櫃、層板：裝在書桌、床、電視櫃上方
-        if (placed.some(o => ['desk', 'bed', 'tvstand', 'vanity'].includes(o._kind) && overlap(rectOf(o), r))) s += 6;
+        if (placed.some(o => ['desk', 'tvstand', 'vanity', 'bookshelf'].includes(o._kind) && overlap(rectOf(o), r))) s += 6;
         if (placed.some(o => o._kind === 'wardrobe' && overlap(rectOf(o), r))) s -= 4;
       }
       break;
