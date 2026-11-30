@@ -457,7 +457,7 @@ function setPlanMode(m) {
 /* ---------- 介面 ---------- */
 function refresh() {
   const A = analyze();
-  if (planMode === '3d') render3D($('#plan3d'), { issues: A.issues, labels: true, fitWidth: $('#board3d').clientWidth });
+  if (planMode === '3d') render3D($('#plan3d'), { issues: A.issues, labels: true, fitWidth: $('#board3d').clientWidth, free: true });
   else draw(A);
   const n = countIssues(A);
   $('#mWalk').textContent = `${A.walkArea.toFixed(1)} m²`;
@@ -537,7 +537,21 @@ function bindPlan() {
   };
   $('#addFurn').onclick = () => tryAdd($('#fName').value, $('#fW').value, $('#fD').value, $('#fH').value, $('#fZ').value);
   $$('.seg button').forEach(b => b.onclick = () => setPlanMode(b.dataset.mode));
-  $('#rotate3d').onclick = () => { view3d.angle = (view3d.angle + 1) % 4; refresh(); };
+  // 3D 預覽：按鈕轉 90°；左右拖曳旋轉、上下拖曳改變俯視角度
+  const draw3D = () => render3D($('#plan3d'), { issues: analyze().issues, labels: true, fitWidth: $('#board3d').clientWidth, free: true });
+  $('#rotate3d').onclick = () => { orbit.az = (Math.round((orbit.az - 45) / 90) * 90 + 135 + 360) % 360; draw3D(); };
+  const c3 = $('#plan3d');
+  let spin = null, frame = 0;
+  c3.addEventListener('pointerdown', e => { spin = { x: e.clientX, y: e.clientY, az: orbit.az, el: orbit.el }; c3.setPointerCapture(e.pointerId); c3.classList.add('dragging'); });
+  c3.addEventListener('pointermove', e => {
+    if (!spin) return;
+    orbit.az = ((spin.az - (e.clientX - spin.x) * .4) % 360 + 360) % 360;
+    orbit.el = Math.min(75, Math.max(10, spin.el + (e.clientY - spin.y) * .25));
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw3D(); });
+  });
+  const endSpin = () => { spin = null; c3.classList.remove('dragging'); };
+  c3.addEventListener('pointerup', endSpin);
+  c3.addEventListener('pointercancel', endSpin);
 
   $('#furnList').addEventListener('click', e => {
     const li = e.target.closest('.fitem'); if (!li) return;
@@ -564,7 +578,7 @@ function bindPlan() {
       });
     } else {
       const A = analyze();
-      if (planMode === '3d') render3D($('#plan3d'), { issues: A.issues, labels: true, fitWidth: $('#board3d').clientWidth }); else draw(A);
+      if (planMode === '3d') render3D($('#plan3d'), { issues: A.issues, labels: true, fitWidth: $('#board3d').clientWidth, free: true }); else draw(A);
     }
   };
   $('#furnList').addEventListener('input', e => applySize(e, false));

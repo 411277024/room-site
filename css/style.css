@@ -345,7 +345,9 @@ td.empty { color: var(--ink-soft); text-align: center; padding: 28px; white-spac
 .bar-group { display: inline-flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .btn.small { padding: 6px 12px; font-size: 14px; margin-left: auto; }
 .board-3d { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
-.board-3d canvas { display: block; max-width: 100%; }
+.board-3d canvas { display: block; max-width: 100%; touch-action: none; cursor: grab; }
+.board-3d canvas.dragging { cursor: grabbing; }
+.board-3d .note { margin: 0; }
 .board-3d .ghost-btn { margin-top: 0; }
 .lg-hang { background: rgba(143,109,58,.28); border: 1.5px dashed var(--oak-deep); }
 

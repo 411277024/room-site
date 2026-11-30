@@ -16,10 +16,14 @@ const C3 = {
   rug: 'rgba(169,187,162,.75)',
 };
 
-function render3D(canvas, { issues = {}, labels = true, fitWidth = 800, maxHeight = 620 } = {}) {
+// orbit：規劃擺放的 3D 預覽可以用滑鼠自由旋轉（az 水平角度、el 俯視角度，單位：度）
+const orbit = { az: 45, el: 30 };
+
+/* free = true：用 orbit 的角度，而且畫布大小固定（旋轉時畫面才不會一直跳） */
+function render3D(canvas, { issues = {}, labels = true, fitWidth = 800, maxHeight = 620, free = false } = {}) {
   const { W, L, H } = S.room;
-  const az = [45, 135, 225, 315][view3d.angle] * Math.PI / 180;
-  const el = 30 * Math.PI / 180;
+  const az = (free ? orbit.az : [45, 135, 225, 315][view3d.angle]) * Math.PI / 180;
+  const el = (free ? orbit.el : 30) * Math.PI / 180;
   const ca = Math.cos(az), sa = Math.sin(az), se = Math.sin(el), ce = Math.cos(el);
   const cx0 = W / 2, cy0 = L / 2;
   // 投影：先繞房間中心旋轉，再斜著看。d 越大代表越靠近鏡頭
@@ -33,8 +37,13 @@ function render3D(canvas, { issues = {}, labels = true, fitWidth = 800, maxHeigh
   // 依房間大小決定縮放
   const corners = [];
   for (const x of [0, W]) for (const y of [0, L]) for (const z of [0, H]) corners.push(proj(x, y, z));
-  const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
-  const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+  let minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+  let minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+  if (free) {
+    // 用房間對角線當範圍：不管轉到哪個角度，房間都裝得下，畫布大小也不變
+    const r = Math.hypot(W, L) / 2;
+    minX = -r; maxX = r; minY = -r * se - H * ce; maxY = r * se;
+  }
   const pad = 24;
   const s = Math.min((fitWidth - 2 * pad) / (maxX - minX), (maxHeight - 2 * pad) / (maxY - minY));
   const cssW = Math.round((maxX - minX) * s + 2 * pad), cssH = Math.round((maxY - minY) * s + 2 * pad);
