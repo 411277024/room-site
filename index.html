@@ -60,7 +60,7 @@
           <span class="entry-body">
             <span class="entry-kicker">還沒搬進去，或想重新擺放</span>
             <strong>規劃擺放</strong>
-            <span class="entry-desc">輸入房間尺寸，把家具排進去。網站會檢查會不會擋門、擋窗，走道夠不夠寬，也能直接把你的擺法生成風格圖。</span>
+            <span class="entry-desc">輸入房間尺寸，在 3D 房間裡直接把家具拖進去、轉來轉去看。網站會檢查會不會擋門、擋窗，走道夠不夠寬，轉到喜歡的角度還能拍照生成風格圖。</span>
             <span class="entry-need">需要準備：房間的長、寬，門窗位置</span>
           </span>
           <span class="entry-go">開始規劃</span>
@@ -88,7 +88,7 @@
       <div class="combo">
         <h2>兩個功能可以一起用</h2>
         <ul>
-          <li><b>排好的家具 → 生成風格圖：</b>在「規劃擺放」排好後，按「用這個擺法生成風格圖」，AI 會照你擺的位置和高度畫出真實的樣子。</li>
+          <li><b>排好的家具 → 生成風格圖：</b>在「規劃擺放」的 3D 裡排好、轉到喜歡的角度，按「用這個角度生成風格圖」，AI 會照你擺的位置和高度畫出真實的樣子。</li>
           <li><b>AI 推薦的家具 → 放進平面圖：</b>在「換風格」讓 AI 推薦家具，一鍵放進平面圖，確認真的放得下。</li>
         </ul>
       </div>
@@ -112,9 +112,13 @@
         <div class="board">
           <div class="board-bar">
             <div class="seg" role="group" aria-label="檢視方式">
-              <button data-mode="2d" aria-pressed="true">平面圖</button>
-              <button data-mode="3d" aria-pressed="false">3D 預覽</button>
+              <button data-mode="3d" aria-pressed="true">3D 擺放</button>
+              <button data-mode="2d" aria-pressed="false">平面圖</button>
             </div>
+            <span class="undo-group">
+              <button class="icon-btn" id="undo" title="復原（Ctrl+Z）" aria-label="復原" disabled>↶</button>
+              <button class="icon-btn" id="redo" title="重做（Ctrl+Shift+Z）" aria-label="重做" disabled>↷</button>
+            </span>
             <span id="showPathWrap" class="bar-group">
               <label class="switch"><input type="checkbox" id="showPath" checked><span></span>可走動範圍</label>
               <label class="inline-select">走道寬
@@ -126,18 +130,25 @@
                 </select>
               </label>
             </span>
-            <button class="btn small" id="toStyle">用這個擺法生成風格圖</button>
+            <button class="btn small" id="toStyle">📷 用這個角度生成風格圖</button>
           </div>
-          <div class="board-canvas" id="boardCanvas">
+          <div class="board-canvas" id="boardCanvas" hidden>
             <canvas id="plan" aria-label="房間平面圖，可以拖曳家具"></canvas>
           </div>
-          <div class="board-3d" id="board3d" hidden>
-            <canvas id="plan3d" aria-label="房間 3D 預覽"></canvas>
-            <p class="note">按住拖曳：左右旋轉、上下改變俯視角度</p>
-            <button class="ghost-btn" id="rotate3d">轉 90°</button>
+          <div class="board-3d" id="board3d">
+            <div class="room3d" id="room3d" aria-label="3D 房間，可以拖曳家具、旋轉視角">
+              <div class="view-tools">
+                <button class="tool-btn" id="cam90" title="轉到下一個角落">↻ 轉 90°</button>
+                <button class="tool-btn" id="camTop" title="從正上方往下看">俯視</button>
+                <button class="tool-btn" id="camReset" title="回到預設角度">重設視角</button>
+              </div>
+              <div class="tag3d" id="tag3d" hidden></div>
+              <p class="no3d" id="no3d" hidden>這個瀏覽器沒辦法顯示 3D，請改用「平面圖」。</p>
+            </div>
+            <p class="board-hint">拖曳家具移動・拖曳空白處旋轉・滾輪縮放・右鍵拖曳平移・雙擊家具旋轉 90°・選取後按 Delete 刪除<br>也可以直接把「加入家具」裡的家具拖進房間。</p>
           </div>
           <p class="board-status" id="boardStatus" role="status" hidden></p>
-          <p class="board-hint">拖曳移動家具，靠近牆或其他家具會自動貼齊。雙擊旋轉，選取後按 Delete 刪除。虛線框的是裝在牆上的家具。</p>
+          <p class="board-hint" id="hint2d" hidden>拖曳移動家具，靠近牆或其他家具會自動貼齊。雙擊旋轉，選取後按 Delete 刪除。虛線框的是裝在牆上的家具。</p>
           <ul class="legend">
             <li><i class="lg-walk"></i>人走得到的地方</li>
             <li><i class="lg-win"></i>窗前 40 cm：碰到窗戶高度的家具不能放</li>
@@ -214,7 +225,7 @@
           <div id="photoStep">
             <h2 class="step-title"><span>2</span><span id="photoStepTitle">上傳房間照片</span></h2>
             <div class="plan-source" id="planSource" hidden>
-              <canvas id="planThumb" aria-label="目前的平面圖 3D 預覽"></canvas>
+              <canvas id="planThumb" width="180" height="135" aria-label="會拿去生成的 3D 角度"></canvas>
               <div>
                 <p id="planSourceText"></p>
                 <button class="ghost-btn" data-view-link="plan">回到規劃擺放修改</button>
@@ -290,15 +301,18 @@
 
         <div class="ai-results">
           <div class="angle-bar" id="angleBar" hidden>
-            <span class="angle-label">視角</span>
-            <div class="angle-seg" id="angles" role="radiogroup" aria-label="從哪個角落看房間"></div>
-            <button class="ghost-btn" id="genAll">四個角度一次生成</button>
-            <span class="note" id="angleNote">每個角度要分別生成，打勾的是已經生成過的。</span>
+            <button class="ghost-btn" data-view-link="plan">📷 換個角度（回 3D 轉好再拍）</button>
+            <button class="ghost-btn" id="genAll">四個角落一次生成</button>
+            <span class="note">用「規劃擺放」3D 裡目前看到的角度生成。</span>
           </div>
           <div class="compare" id="compare"></div>
           <div class="after-bar">
             <p class="note" id="afterCap"></p>
             <a class="btn secondary" id="downloadAfter" download="房間改造圖.png" hidden>下載改造圖</a>
+          </div>
+          <div id="shotsWrap" hidden>
+            <h3 class="sub">已生成的角度（點一下切換）</h3>
+            <div class="shots" id="shots"></div>
           </div>
 
           <div class="sugg-head">
@@ -345,5 +359,10 @@
 <script src="js/ai.js"></script>
 <script src="js/log.js"></script>
 <script src="js/main.js"></script>
+<!-- 3D 擺放：Three.js（MIT 授權，放在 js/vendor，不用連外部網站） -->
+<script type="importmap">
+  { "imports": { "three": "./js/vendor/three.module.min.js" } }
+</script>
+<script type="module" src="js/scene3d.js"></script>
 </body>
 </html>

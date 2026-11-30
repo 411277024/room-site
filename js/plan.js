@@ -459,21 +459,61 @@ function openingRect(o, X, Y, Lg) {
 }
 
 /* ---------- 平面 / 3D 切換 ---------- */
-let planMode = '2d';
+let planMode = '3d';      // 預設用 3D 直接擺；平面圖給想精準對齊的人
 function setPlanMode(m) {
   planMode = m;
   $$('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
   $('#boardCanvas').hidden = m !== '2d';
   $('#board3d').hidden = m !== '3d';
-  $('#showPathWrap').hidden = m !== '2d';
+  $('#hint2d').hidden = m !== '2d';
   refresh();
+}
+// 畫目前的檢視：3D 交給 scene3d.js（Room3D），平面圖用 canvas
+function drawBoard(A) {
+  if (planMode === '3d') window.Room3D?.update(A);
+  else draw(A);
+}
+
+/* ---------- 復原 / 重做 ----------
+   每次畫面更新（拖曳中除外）都比對一次狀態，有變就記一筆。 */
+const HIST = [], FUT = [];
+const snapState = () => JSON.stringify({ room: S.room, doors: S.doors, windows: S.windows, furn: S.furn });
+function commitHistory() {
+  if (S.dragging) return;
+  const st = snapState();
+  if (HIST.at(-1) === st) return;
+  HIST.push(st); if (HIST.length > 80) HIST.shift();
+  FUT.length = 0;
+  updateUndoButtons();
+}
+function restoreState(st) {
+  const o = JSON.parse(st);
+  Object.assign(S.room, o.room); S.doors = o.doors; S.windows = o.windows; S.furn = o.furn;
+  if (!S.furn.some(f => f.id === S.selected)) S.selected = null;
+  nextId = Math.max(nextId, ...S.furn.map(f => f.id + 1));
+  $('#roomW').value = S.room.W; $('#roomL').value = S.room.L; $('#roomH').value = S.room.H;
+  renderOpenings();
+}
+function undo() {
+  if (HIST.length < 2) return;
+  FUT.push(HIST.pop());
+  restoreState(HIST.at(-1)); refresh(); updateUndoButtons();
+}
+function redo() {
+  if (!FUT.length) return;
+  const st = FUT.pop(); HIST.push(st);
+  restoreState(st); refresh(); updateUndoButtons();
+}
+function updateUndoButtons() {
+  $('#undo').disabled = HIST.length < 2;
+  $('#redo').disabled = !FUT.length;
 }
 
 /* ---------- 介面 ---------- */
 function refresh() {
   const A = analyze();
-  if (planMode === '3d') render3D($('#plan3d'), { issues: A.issues, labels: true, fitWidth: $('#board3d').clientWidth, free: true });
-  else draw(A);
+  drawBoard(A);
+  commitHistory();
   const n = countIssues(A);
   $('#mWalk').textContent = `${A.walkArea.toFixed(1)} m²`;
   $('#mUsed').textContent = `${Math.round(A.usedRatio * 100)}%`;
@@ -521,7 +561,8 @@ function renderOpenings() {
 }
 
 function renderPresets() {
-  const chip = ([n, w, d, h, z], i) => `<button class="chip ${z ? 'hang' : ''}" data-i="${i}">${n}<small>${z ? `離地 ${z}` : `${w}×${d}`}</small></button>`;
+  // draggable：可以直接把家具拖進 3D 房間
+  const chip = ([n, w, d, h, z], i) => `<button class="chip ${z ? 'hang' : ''}" data-i="${i}" draggable="true" title="點一下自動擺放，或直接拖進房間">${n}<small>${z ? `離地 ${z}` : `${w}×${d}`}</small></button>`;
   $('#presets').innerHTML = PRESETS.map((p, i) => p[4] ? '' : chip(p, i)).join('');
   $('#presetsHang').innerHTML = PRESETS.map((p, i) => p[4] ? chip(p, i) : '').join('');
 }
@@ -538,35 +579,72 @@ function tryAdd(name, w, d, h, z = 0) {
   return ok;
 }
 
+/* 從家具清單拖進 3D 房間：放在滑鼠放開的位置（中心點），會自動貼齊牆和其他家具。
+   懸空的家具（吊櫃、層板…）一定要靠牆，所以會自動貼到最近的那面牆。 */
+function furnitureAt(name, w, d, h, z, cx, cy, id = 0) {
+  const { W, L } = S.room;
+  const f = { id, name, w: +w, d: +d, h: +h, z: Math.max(0, +z || 0), x: 0, y: 0, rot: 0 };
+  if (isHanging(f)) {
+    const dist = { top: cy, bottom: L - cy, left: cx, right: W - cx };
+    const wall = Object.keys(dist).reduce((a, b) => dist[a] <= dist[b] ? a : b);
+    f.rot = wall === 'left' || wall === 'right' ? 1 : 0;
+    const r = rectOf(f);
+    f.x = wall === 'left' ? 0 : wall === 'right' ? W - r.w : Math.round(cx - r.w / 2);
+    f.y = wall === 'top' ? 0 : wall === 'bottom' ? L - r.h : Math.round(cy - r.h / 2);
+  } else {
+    const r = rectOf(f), pos = snapPosition(f, cx - r.w / 2, cy - r.h / 2);
+    f.x = pos.x; f.y = pos.y;
+  }
+  const r = rectOf(f);
+  f.x = Math.min(Math.max(0, f.x), W - r.w);
+  f.y = Math.min(Math.max(0, f.y), L - r.h);
+  return f;
+}
+function dropFurniture(presetIdx, cx, cy) {
+  const [name, w, d, h, z] = PRESETS[presetIdx];
+  const { W, L } = S.room;
+  const f0 = furnitureAt(name, w, d, h, z, cx, cy, nextId);
+  if (rectOf(f0).w > W || rectOf(f0).h > L) { toast(`${name}比房間還大，放不進去`, 'bad'); return null; }
+  nextId++;
+  S.furn.push(f0); S.selected = f0.id;
+  refresh();
+  const is = analyze().issues[f0.id];
+  toast(is.length ? `已放入${name}，但${is[0]}` : `已放入${name}`, is.length ? 'bad' : '');
+  return f0;
+}
+
 function bindPlan() {
   const onChip = e => { const b = e.target.closest('.chip'); if (b) tryAdd(...PRESETS[b.dataset.i]); };
   $('#presets').onclick = onChip;
   $('#presetsHang').onclick = onChip;
+  // 拖曳家具：把是哪一個家具記在 dataTransfer，3D 那邊放開時讀取
+  ['#presets', '#presetsHang'].forEach(sel => $(sel).addEventListener('dragstart', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    e.dataTransfer.setData('text/plain', 'preset:' + b.dataset.i);
+    e.dataTransfer.effectAllowed = 'copy';
+    window.draggingPreset = +b.dataset.i;
+  }));
+  document.addEventListener('dragend', () => { window.draggingPreset = null; window.Room3D?.clearGhost(); });
+  $('#undo').onclick = undo;
+  $('#redo').onclick = redo;
+  document.addEventListener('keydown', e => {
+    if (!$('#view-plan').classList.contains('is-active')) return;
+    if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); }
+  });
   $('#mIssues').onclick = () => {
     const A = analyze(), bad = S.furn.filter(f => A.issues[f.id].length);
     if (!bad.length) { if (A.global.length) toast(A.global[0], 'bad'); return; }
     const i = bad.findIndex(f => f.id === S.selected);
     S.selected = bad[(i + 1) % bad.length].id;
-    if (planMode !== '2d') setPlanMode('2d'); else refresh();
-    $('#plan').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    refresh();
+    window.Room3D?.focusSelected();
+    $('.board').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
   $('#addFurn').onclick = () => tryAdd($('#fName').value, $('#fW').value, $('#fD').value, $('#fH').value, $('#fZ').value);
   $$('.seg button').forEach(b => b.onclick = () => setPlanMode(b.dataset.mode));
-  // 3D 預覽：按鈕轉 90°；左右拖曳旋轉、上下拖曳改變俯視角度
-  const draw3D = () => render3D($('#plan3d'), { issues: analyze().issues, labels: true, fitWidth: $('#board3d').clientWidth, free: true });
-  $('#rotate3d').onclick = () => { orbit.az = (Math.round((orbit.az - 45) / 90) * 90 + 135 + 360) % 360; draw3D(); };
-  const c3 = $('#plan3d');
-  let spin = null, frame = 0;
-  c3.addEventListener('pointerdown', e => { spin = { x: e.clientX, y: e.clientY, az: orbit.az, el: orbit.el }; c3.setPointerCapture(e.pointerId); c3.classList.add('dragging'); });
-  c3.addEventListener('pointermove', e => {
-    if (!spin) return;
-    orbit.az = ((spin.az - (e.clientX - spin.x) * .4) % 360 + 360) % 360;
-    orbit.el = Math.min(75, Math.max(10, spin.el + (e.clientY - spin.y) * .25));
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw3D(); });
-  });
-  const endSpin = () => { spin = null; c3.classList.remove('dragging'); };
-  c3.addEventListener('pointerup', endSpin);
-  c3.addEventListener('pointercancel', endSpin);
 
   $('#furnList').addEventListener('click', e => {
     const li = e.target.closest('.fitem'); if (!li) return;
@@ -592,8 +670,7 @@ function bindPlan() {
         if (ak && aid) $(`.fitem[data-id="${aid}"] [data-k="${ak}"]`)?.focus();
       });
     } else {
-      const A = analyze();
-      if (planMode === '3d') render3D($('#plan3d'), { issues: A.issues, labels: true, fitWidth: $('#board3d').clientWidth, free: true }); else draw(A);
+      drawBoard(analyze());
     }
   };
   $('#furnList').addEventListener('input', e => applySize(e, false));
@@ -632,7 +709,7 @@ function bindPlan() {
   cv.addEventListener('pointerdown', e => {
     const p = toCm(e), f = hit(p);
     S.selected = f ? f.id : null;
-    if (f) { drag = { f, dx: p.x - f.x, dy: p.y - f.y }; cv.setPointerCapture(e.pointerId); cv.classList.add('dragging'); }
+    if (f) { drag = { f, dx: p.x - f.x, dy: p.y - f.y }; S.dragging = true; cv.setPointerCapture(e.pointerId); cv.classList.add('dragging'); }
     refresh();
   });
   cv.addEventListener('pointermove', e => {
@@ -653,7 +730,9 @@ function bindPlan() {
       const is = analyze().issues[drag.f.id];
       if (is?.length) toast(`${drag.f.name}：${is[0]}`, 'bad');
     }
-    drag = null; cv.classList.remove('dragging');
+    const was = !!drag;
+    drag = null; S.dragging = false; cv.classList.remove('dragging');
+    if (was) commitHistory();
   };
   cv.addEventListener('pointerup', endDrag);
   cv.addEventListener('pointercancel', endDrag);

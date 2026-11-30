@@ -199,17 +199,21 @@ const FURN_EN = {
 const furnEn = name => FURN_EN[name] || Object.entries(FURN_EN).find(([zh]) => name.includes(zh))?.[1];
 
 /* 給 AI 的文字說明：用顏色對應每個方塊，並說明它在畫面上的位置、靠哪面牆、多大、多高 */
-function describeLayoutForAI() {
+/* info：3D 鏡頭提供的 { view(x, y) → { sx 左右 -1～1, d 前後 -1～1 }, near(牆) → 是不是靠近鏡頭被切掉的牆 }
+   沒有 3D 時，用舊的四個角落投影 */
+function describeLayoutForAI(info = null) {
   const { W, L, H } = S.room;
   const az = [45, 135, 225, 315][view3d.angle] * Math.PI / 180, ca = Math.cos(az), sa = Math.sin(az);
   const R = Math.hypot(W, L) / 2;
-  // 跟 render3D 一樣的投影：sx 越大越右邊，d 越大越靠近鏡頭（畫面下方）
-  const view = (x, y) => { const dx = x - W / 2, dy = y - L / 2; return { sx: (dx * ca - dy * sa) / R, d: (dx * sa + dy * ca) / R }; };
   const walls = { top: [W / 2, 0, 0, -1], bottom: [W / 2, L, 0, 1], left: [0, L / 2, -1, 0], right: [W, L / 2, 1, 0] };
+  // sx 越大越右邊，d 越大越靠近鏡頭（畫面下方）
+  const view = info ? info.view : (x, y) => { const dx = x - W / 2, dy = y - L / 2; return { sx: (dx * ca - dy * sa) / R, d: (dx * sa + dy * ca) / R }; };
+  const isNear = info ? info.near : id => { const [, , nx, ny] = walls[id]; return nx * sa + ny * ca >= 0; };
   const wallLabel = id => {
-    const [x, y, nx, ny] = walls[id], v = view(x, y);
-    if (nx * sa + ny * ca >= 0) return v.sx < 0 ? 'the cut-away near-left wall' : 'the cut-away near-right wall';
-    return v.sx < 0 ? 'the back-left wall' : 'the back-right wall';
+    const [x, y] = walls[id], v = view(x, y);
+    const side = v.sx < -0.25 ? '-left' : v.sx > 0.25 ? '-right' : '';
+    if (isNear(id)) return `the cut-away near${side} wall`;
+    return `the back${side} wall`;
   };
   const spot = (x, y) => {
     const v = view(x, y);
@@ -225,7 +229,7 @@ function describeLayoutForAI() {
     const z = f.z || 0;
     const height = z > 0 ? `mounted on the wall, bottom ${z} cm above the floor, ${f.h} cm tall` : (f.h <= 3 ? 'a flat rug on the floor' : `standing on the floor, ${f.h} cm tall`);
     const what = furnEn(f.name) ? `a ${furnEn(f.name)}` : `furniture called "${f.name}" (Traditional Chinese)`;
-    return `- The ${aiColorOf(f).name} box is ${what}: ${f.w}×${f.d} cm, ${height}, in ${spot(r.x + r.w / 2, r.y + r.h / 2)} of the image, ${where}.`;
+    return `- The ${aiColorOf(f).name} object is ${what}: ${f.w}×${f.d} cm, ${height}, in ${spot(r.x + r.w / 2, r.y + r.h / 2)} of the image, ${where}.`;
   });
   const openings = [
     ...S.windows.map(o => `a window on ${wallLabel(o.wall)}`),
@@ -234,8 +238,8 @@ function describeLayoutForAI() {
   return [
     `Room: ${W}×${L} cm floor, ceiling ${H} cm.`,
     `Openings: ${openings.join('; ') || 'none'}. These are the ONLY windows and doors: do not add any other door, window or opening anywhere.`,
-    `Each coloured box below is exactly one piece of furniture. Draw exactly these ${S.furn.length} pieces, each at the same place, size and orientation as its box; do not move, swap, merge or replace them, and do not add any other large furniture.`,
+    `Each coloured object below is exactly one piece of furniture. Draw exactly these ${S.furn.length} pieces, each at the same place, size and orientation as its coloured object; do not move, swap, merge or replace them, and do not add any other large furniture.`,
     ...lines,
-    'The box colours only identify the furniture; use real materials in the chosen style instead of these colours.',
+    'The colours only identify the furniture; use real materials in the chosen style instead of these colours.',
   ].join('\n');
 }

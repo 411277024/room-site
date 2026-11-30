@@ -21,6 +21,8 @@ function toast(msg, kind = '') {
   el.className = 'toast ' + kind;
   el.textContent = msg;
   $('#toasts').append(el);
+  // 最多同時顯示 3 則，太多就把最舊的拿掉
+  while ($('#toasts').children.length > 3) $('#toasts').firstElementChild.remove();
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, 3200);
 }
 

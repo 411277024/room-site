@@ -30,7 +30,9 @@ let SUGG = [];
 let serverReady = false;
 // 「照我的擺法」每個視角各自的結果：key = 風格｜視角｜擺法內容
 const RESULTS = new Map();
-const ANGLE_NAMES = ['角度 1', '角度 2', '角度 3', '角度 4'];
+// 有 3D（scene3d.js）就用 3D 的鏡頭拍照；不支援 WebGL 時退回舊的方塊圖
+const has3D = () => !!window.Room3D?.ok;
+const takePlanShot = () => has3D() ? Room3D.snapshot() : render3DForAI();
 
 const provider = () => $('#provider').value;
 const mode = () => MODES.find(m => m.id === modeId);
@@ -92,18 +94,19 @@ async function updateModeUI() {
   $('#angleBar').hidden = !isPlan;
   if (isPlan) {
     const A = analyze(), n = countIssues(A);
-    const thumb = $('#planThumb');
-    render3D(thumb, { labels: false, fitWidth: 180, maxHeight: 130 });
-    thumb.style.width = thumb.width + 'px'; thumb.style.height = thumb.height + 'px';
     $('#planSourceText').innerHTML = !S.furn.length
-      ? '<b>平面圖還是空的。</b>先到「規劃擺放」放幾件家具，再回來生成。'
-      : `<b>${S.furn.length} 件家具</b>，${n ? `<span class="bad">還有 ${n} 個問題沒解決</span>，生成前建議先修好。` : '檢查都通過了。'}`;
-    planShot = S.furn.length ? await render3DForAI() : null;
+      ? '<b>房間還是空的。</b>先到「規劃擺放」放幾件家具，再回來生成。'
+      : `<b>${S.furn.length} 件家具</b>，${n ? `<span class="bad">還有 ${n} 個問題沒解決</span>，生成前建議先修好。` : '檢查都通過了。'}<br><span class="dim">用「規劃擺放」3D 裡目前的角度拍照。</span>`;
+    planShot = S.furn.length ? await takePlanShot() : null;
+    // 縮圖：顯示會拿去生成的那個角度
+    const thumb = $('#planThumb'), tg = thumb.getContext('2d');
+    thumb.width = 180; thumb.height = 135; tg.fillStyle = '#F4F5F1'; tg.fillRect(0, 0, 180, 135);
+    if (planShot) { const im = new Image(); im.src = planShot.dataUrl; await im.decode(); tg.drawImage(im, 0, 0, 180, 135); }
     // 換了角度、風格或擺法：顯示那個組合之前生成過的結果
     const hit = RESULTS.get(resultKey());
     afterSrc = hit?.src || null; afterIsMock = !!hit?.mock;
     $('#afterCap').textContent = hit?.cap || '';
-    renderAngles();
+    renderShots();
   }
   renderCompare();
 }
@@ -116,10 +119,18 @@ function layoutSig() {
     photo: photo ? photo.b64.length : 0,
   });
 }
-const resultKey = (angle = view3d.angle) => `${styleIdx}|${angle}|${layoutSig()}`;
-function renderAngles() {
-  $('#angles').innerHTML = ANGLE_NAMES.map((n, i) =>
-    `<button role="radio" data-a="${i}" aria-checked="${i === view3d.angle}">${n}${RESULTS.has(resultKey(i)) ? ' ✓' : ''}</button>`).join('');
+const curPoseKey = () => has3D() ? Room3D.poseKey() : 'a' + view3d.angle;
+const resultKey = (pk = curPoseKey()) => `${styleIdx}|${pk}|${layoutSig()}`;
+// 同一個風格、同一個擺法下，已經生成過的所有角度
+function shotsForNow() {
+  const head = `${styleIdx}|`, tail = `|${layoutSig()}`;
+  return [...RESULTS.entries()].filter(([k]) => k.startsWith(head) && k.endsWith(tail));
+}
+function renderShots() {
+  const list = shotsForNow(), cur = resultKey();
+  $('#shots').innerHTML = list.map(([k, r], i) =>
+    `<button class="shot ${k === cur ? 'is-cur' : ''}" data-i="${i}" title="切換到這個角度"><img src="${r.src}" alt="已生成的角度 ${i + 1}"></button>`).join('');
+  $('#shotsWrap').hidden = !list.length;
 }
 // 之前生成的結果轉成 JPEG，當作其他角度的參考圖（讓不同角度看起來是同一間房間）
 async function toJpegB64(src) {
@@ -172,7 +183,7 @@ function renderCompare() {
   if (!afterSrc) {
     // 照我的擺法：這個角度還沒生成 → 直接在圖上給一個按鈕
     const hint = modeId === 'plan' && !$('#compare').classList.contains('loading')
-      ? `<div class="cmp-hint"><span>${ANGLE_NAMES[view3d.angle]} 還沒有改造圖</span><button class="btn" data-gen-here>生成這個角度</button></div>` : '';
+      ? `<div class="cmp-hint"><span>這個角度還沒有改造圖</span><button class="btn" data-gen-here>生成這個角度</button></div>` : '';
     c.innerHTML = `<img class="cmp-img" src="${before.src}" alt="${before.label}"><span class="cmp-tag left">${before.label}</span>${hint}`;
     return;
   }
@@ -249,13 +260,13 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
       'Add a complete, realistic furniture set that fits the room size and leaves a clear walking path from the door.',
       realism, 'The result must look like a real photograph taken in the same room.'],
     plan: [`The first image is a simple 3D block model of a ${room}, shown as a cut-away dollhouse view with the near walls removed.`,
-      'This is a precise floor plan, not a loose suggestion: each coloured box is one real piece of furniture at its exact position, size, orientation and height; flat coloured rectangles on the floor are rugs. The list at the end says which colour is which piece.',
+      'This is a precise layout, not a loose suggestion: each single-coloured object is a simplified 3D model of one real piece of furniture at its exact position, size, orientation and height; flat coloured rectangles on the floor are rugs. The list at the end says which colour is which piece.',
       `Turn this model into a photorealistic interior rendering in ${st.en}, from exactly the same camera angle and with the same cut-away dollhouse framing, so the rendering lines up with the model when they are overlaid.`,
-      'Replace each box with the real furniture it stands for, occupying the same footprint. Wall-mounted items stay mounted on the wall at their height. Empty floor in the model must stay empty floor. Only small decor such as plants, cushions, books and small lamps may be added.',
+      'Replace each coloured object with the real furniture it stands for, occupying the same footprint. Wall-mounted items stay mounted on the wall at their height. Empty floor in the model must stay empty floor. Only small decor such as plants, cushions, books and small lamps may be added.',
       'Windows are the light blue panels and doors are the brown panels or gaps in the low near walls; keep them exactly where they are.',
       hasPhotoRef ? 'The second image is a photo of the real room: match its wall colour, flooring, window view and natural light where it suits the chosen style.' : '',
       hasAngleRef ? 'The last image is an earlier rendering of this same room seen from a different corner. Keep exactly the same furniture designs, materials, colours, rug, plants and decor as in that rendering, so both views clearly show the same room; only the camera position changes, following the block model.' : '',
-      realism, describeLayoutForAI()],
+      realism, describeLayoutForAI(has3D() ? Room3D.viewInfo() : null)],
   }[modeId];
   return [...p, userReq].filter(Boolean).join(' ');
 }
@@ -267,10 +278,10 @@ async function generateImage() {
   let images, mockBase, res, key = null, angleRef = null;
   if (modeId === 'plan') {
     if (!S.furn.length) { $('#aiErr').textContent = '平面圖還是空的，先到「規劃擺放」放幾件家具。'; return false; }
-    planShot = await render3DForAI();
+    planShot = await takePlanShot();
     key = resultKey();
-    // 其他角度已經有真的 AI 結果，就一起送過去當參考
-    const other = [0, 1, 2, 3].filter(a => a !== view3d.angle).map(a => RESULTS.get(resultKey(a))).find(r => r && !r.mock);
+    // 其他角度已經有真的 AI 結果，就把最近一張一起送過去當參考
+    const other = shotsForNow().filter(([k, r]) => k !== key && !r.mock).map(([, r]) => r).at(-1);
     if (other && provider() !== 'mock') { try { angleRef = await toJpegB64(other.src); } catch { angleRef = null; } }
     images = [planShot.b64, ...(photo ? [photo.b64] : []), ...(angleRef ? [angleRef] : [])];
     mockBase = planShot; res = `${planShot.w}×${planShot.h}${photo ? '＋照片' : ''}${angleRef ? '＋參考角度' : ''}`;
@@ -281,7 +292,7 @@ async function generateImage() {
   const t0 = performance.now();
   let ok = false;
   setBusy(btn, true); $('#compare').classList.add('loading'); renderCompare();
-  $$('#angles button, #genAll').forEach(b => b.disabled = true);
+  $$('#shots button, #genAll').forEach(b => b.disabled = true);
   try {
     const r = await aiImage(buildImagePrompt(modeId === 'plan' && !!photo, !!angleRef), images, mockBase), ms = performance.now() - t0;
     afterSrc = r.image; afterIsMock = provider() === 'mock';
@@ -289,8 +300,8 @@ async function generateImage() {
     const parts = [`${m.name}・${st.zh}：總共等了 ${(ms / 1000).toFixed(1)} 秒`];
     if (r.openaiMs != null) parts.push(`其中 OpenAI 處理 ${(r.openaiMs / 1000).toFixed(1)} 秒`);
     parts.push(`上傳 ${kb(r.up)} KB、下載 ${kb(r.down)} KB。拖曳中間的把手比較前後。`);
-    $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? 'AI 會盡量照方塊的位置畫，但不保證完全精準，放不放得下請以平面圖的檢查為準。' : '');
-    if (key) { RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: $('#afterCap').textContent }); renderAngles(); }
+    $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? 'AI 會盡量照 3D 裡的位置畫，但不保證完全精準，放不放得下請以平面圖的檢查為準。' : '');
+    if (key) { RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: $('#afterCap').textContent, pose: has3D() ? Room3D.getPose() : null }); renderShots(); }
     addLog(`改造圖・${m.name}`, { ...r, res }, ms, true);
     ok = true;
   } catch (err) {
@@ -299,22 +310,24 @@ async function generateImage() {
     addLog(`改造圖・${m.name}`, { res }, performance.now() - t0, false, err.message);
   }
   $('#compare').classList.remove('loading'); setBusy(btn, false);
-  $$('#angles button, #genAll').forEach(b => b.disabled = false);
+  $$('#shots button, #genAll').forEach(b => b.disabled = false);
   if (!ok) renderCompare();
   return ok;
 }
 
-/* 四個角度一次生成：只生成還沒有結果的角度，失敗就停下來 */
+/* 四個角落一次生成：把 3D 鏡頭依序轉到四個角落拍照生成；已經有的跳過，失敗就停下來 */
 async function generateAllAngles() {
-  const todo = [0, 1, 2, 3].filter(a => !RESULTS.has(resultKey(a)));
-  if (!todo.length) { toast('四個角度都已經生成過了'); return; }
-  for (const [n, a] of todo.entries()) {
-    view3d.angle = a;
+  if (!has3D()) { toast('這個瀏覽器不支援 3D，沒辦法換角度', 'bad'); return; }
+  let made = 0;
+  for (let i = 0; i < 4; i++) {
+    Room3D.setPose(Room3D.cornerPose(i));
     await updateModeUI();
-    toast(`正在生成${ANGLE_NAMES[a]}（${n + 1}/${todo.length}）`);
+    if (RESULTS.has(resultKey())) continue;
+    toast(`正在生成第 ${i + 1} 個角落（共 4 個）`);
     if (!await generateImage()) return;
+    made++;
   }
-  toast('全部角度都生成好了，點上面的角度切換查看');
+  toast(made ? '四個角落都生成好了，點下面的縮圖切換查看' : '四個角落都已經生成過了');
 }
 
 /* ---------- 推薦家具 ---------- */
@@ -375,9 +388,11 @@ function bindAI() {
   $('#modes').onclick = e => { const b = e.target.closest('.mode-card'); if (b) setMode(b.dataset.mode); };
   $('#roomTypes').onclick = e => { const b = e.target.closest('.chip'); if (b) { roomTypeId = b.dataset.id; renderRoomTypes(); if (modeId === 'plan') updateModeUI(); } };
   $('#styles').onclick = e => { const b = e.target.closest('.style-card'); if (b) { styleIdx = +b.dataset.i; renderStyles(); if (modeId === 'plan') updateModeUI(); } };
-  $('#angles').onclick = e => {
-    const b = e.target.closest('[data-a]');
-    if (b && !b.disabled) { view3d.angle = +b.dataset.a; updateModeUI(); }
+  // 點已生成的縮圖：鏡頭轉回那個角度，顯示那張結果
+  $('#shots').onclick = e => {
+    const b = e.target.closest('[data-i]'); if (!b || b.disabled) return;
+    const r = shotsForNow()[+b.dataset.i]?.[1];
+    if (r?.pose && has3D()) { Room3D.setPose(r.pose); updateModeUI(); }
   };
   const takeFile = f => { photoFile = f; if (modeId !== 'plan') afterSrc = null; prepPhoto(); };
   $('#photo').onchange = e => e.target.files[0] && takeFile(e.target.files[0]);
