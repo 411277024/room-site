@@ -149,14 +149,29 @@ function analyze(list = S.furn) {
     if (obstacles.some(r => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)) cover[k] = 0; else coverCount++;
   }
 
-  if (S.doors.length && walkCheck()) list.forEach(f => {
-    const r = rectOf(f), m = R + 10;
-    const i0 = Math.max(0, Math.floor((r.x - m) / CELL)), i1 = Math.min(nx - 1, Math.floor((r.x + r.w + m) / CELL));
-    const j0 = Math.max(0, Math.floor((r.y - m) / CELL)), j1 = Math.min(ny - 1, Math.floor((r.y + r.h + m) / CELL));
-    let ok = false;
-    for (let j = j0; j <= j1 && !ok; j++) for (let i = i0; i <= i1; i++) if (reach[j * nx + i]) { ok = true; break; }
-    if (!ok) issues[f.id].push('人走不到它旁邊，動線被擋住了');
-  });
+  if (S.doors.length && walkCheck()) {
+    // 人站的位置離家具 m 公分以內，就算碰得到它
+    const near = (f, m) => {
+      const r = rectOf(f);
+      const i0 = Math.max(0, Math.floor((r.x - m) / CELL)), i1 = Math.min(nx - 1, Math.floor((r.x + r.w + m) / CELL));
+      const j0 = Math.max(0, Math.floor((r.y - m) / CELL)), j1 = Math.min(ny - 1, Math.floor((r.y + r.h + m) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (reach[j * nx + i]) return true;
+      return false;
+    };
+    const ARM = 50;   // 手往前伸大約 50 cm
+    const floorOk = new Map();
+    list.filter(f => !isFlat(f) && !isHanging(f)).forEach(f => {
+      floorOk.set(f.id, near(f, R + 10));
+      if (!floorOk.get(f.id)) issues[f.id].push('人走不到它旁邊，動線被擋住了');
+    });
+    // 吊櫃、層板這類懸空的：站在下面那件家具（例如書桌）前面伸手拿得到就可以
+    list.filter(isHanging).forEach(f => {
+      const under = list.filter(o => floorOk.has(o.id) && overlap(rectOf(o), rectOf(f)));
+      const ok = near(f, R + ARM) || under.some(o => floorOk.get(o.id));
+      if (!ok) issues[f.id].push('人走不到它附近，伸手也拿不到');
+    });
+    // 地毯本來就是踩在上面的，不用檢查
+  }
 
   const used = list.filter(blocksWalk).reduce((s, f) => s + f.w * f.d, 0);
   return { issues, global, reach, cover, nx, ny, walkArea: coverCount * CELL * CELL / 10000, usedRatio: used / (W * L) };
