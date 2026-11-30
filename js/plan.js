@@ -520,6 +520,7 @@ function refresh() {
   $('#mIssues').textContent = n ? `${n} 個` : '沒有';
   $('#mIssues').classList.toggle('bad', n > 0);
   $('#globalIssues').innerHTML = A.global.map(g => `<div class="global">${esc(g)}</div>`).join('');
+  if (!S.dragging && typeof renderShop === 'function') renderShop(A);     // 拖曳中不用一直更新清單
   const sel = S.furn.find(f => f.id === S.selected), selIssues = sel ? A.issues[sel.id] : [];
   $('#boardStatus').hidden = !selIssues.length;
   if (selIssues.length) $('#boardStatus').textContent = `${sel.name}：${selIssues.join('；')}`;

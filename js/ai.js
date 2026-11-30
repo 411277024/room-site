@@ -7,7 +7,7 @@ const MODES = [
   { id: 'style',  name: '只換風格',   desc: '家具位置不動，換材質、顏色和燈光', need: '需要房間照片' },
   { id: 'layout', name: '重新規劃',   desc: '家具可以換位置，讓空間更大、更好用', need: '需要房間照片' },
   { id: 'empty',  name: '空房間佈置', desc: '還沒搬進去？拍下空房間，AI 幫你擺滿家具', need: '需要空房間照片' },
-  { id: 'plan',   name: '照我的擺法', desc: '用「規劃擺放」排好的位置和高度生成', need: '需要先排好家具' },
+  { id: 'plan',   name: '擺法氛圍圖', desc: '用 3D 排好的房間，讓 AI 畫一張氛圍參考圖（AI 會自由發揮）', need: '需要先排好家具' },
 ];
 const ROOM_TYPES = [
   { id: 'bedroom', zh: '臥室', en: 'bedroom' }, { id: 'studio', zh: '套房', en: 'studio apartment room (bedroom with a work corner)' },
@@ -75,6 +75,21 @@ function renderStyles() {
       <span class="swatch">${s.colors.map(c => `<i style="background:${c}"></i>`).join('')}</span>
       <b>${s.zh}</b>
     </button>`).join('');
+}
+
+/* 風格：「換風格」和「規劃擺放」的 3D、購物清單共用同一個 */
+function setStyle(i) {
+  styleIdx = i;
+  renderStyles();
+  renderPlanStyles();
+  window.Room3D?.setTheme(i);
+  if (typeof renderShop === 'function') renderShop();
+  if (modeId === 'plan') updateModeUI();
+}
+function renderPlanStyles() {
+  const box = $('#styleTools'); if (!box) return;
+  box.innerHTML = STYLES.map((st, i) => `<button class="style-pill" role="radio" aria-checked="${i === styleIdx}" data-i="${i}" title="把 3D 換成${st.zh}">
+    <span class="dots">${st.colors.map(c => `<i style="background:${c}"></i>`).join('')}</span>${st.zh}</button>`).join('');
 }
 
 function setMode(id) {
@@ -192,7 +207,8 @@ function renderCompare() {
     <img class="cmp-img cmp-before" src="${before.src}" alt="${before.label}">
     <div class="cmp-handle"></div>
     <span class="cmp-tag left">${before.label}</span><span class="cmp-tag right">改造後</span>
-    ${afterIsMock ? '<span class="mock-badge">模擬模式：只換了色調，不是 AI 生成</span>' : ''}
+    ${afterIsMock ? '<span class="mock-badge">模擬模式：只換了色調，不是 AI 生成</span>'
+      : modeId === 'plan' ? '<span class="mock-badge mood">氛圍參考：AI 會自由發揮，實際擺放以 3D 為準</span>' : ''}
     <input class="cmp-range" type="range" min="0" max="100" value="50" aria-label="拖曳比較改造前後">`;
   const r = $('.cmp-range', c), set = () => c.style.setProperty('--pos', r.value + '%');
   r.oninput = set; set();
@@ -300,7 +316,7 @@ async function generateImage() {
     const parts = [`${m.name}・${st.zh}：總共等了 ${(ms / 1000).toFixed(1)} 秒`];
     if (r.openaiMs != null) parts.push(`其中 OpenAI 處理 ${(r.openaiMs / 1000).toFixed(1)} 秒`);
     parts.push(`上傳 ${kb(r.up)} KB、下載 ${kb(r.down)} KB。拖曳中間的把手比較前後。`);
-    $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? 'AI 會盡量照 3D 裡的位置畫，但不保證完全精準，放不放得下請以平面圖的檢查為準。' : '');
+    $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? '這是氛圍參考圖：AI 會自由發揮家具的樣子和位置，只用來看整體配色和感覺。實際怎麼擺、要買多大，請看「規劃擺放」的 3D 和購物清單。' : '');
     if (key) { RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: $('#afterCap').textContent, pose: has3D() ? Room3D.getPose() : null }); renderShots(); }
     addLog(`改造圖・${m.name}`, { ...r, res }, ms, true);
     ok = true;
@@ -387,7 +403,7 @@ function onProvider(silent) {
 function bindAI() {
   $('#modes').onclick = e => { const b = e.target.closest('.mode-card'); if (b) setMode(b.dataset.mode); };
   $('#roomTypes').onclick = e => { const b = e.target.closest('.chip'); if (b) { roomTypeId = b.dataset.id; renderRoomTypes(); if (modeId === 'plan') updateModeUI(); } };
-  $('#styles').onclick = e => { const b = e.target.closest('.style-card'); if (b) { styleIdx = +b.dataset.i; renderStyles(); if (modeId === 'plan') updateModeUI(); } };
+  $('#styles').onclick = e => { const b = e.target.closest('.style-card'); if (b) setStyle(+b.dataset.i); };
   // 點已生成的縮圖：鏡頭轉回那個角度，顯示那張結果
   $('#shots').onclick = e => {
     const b = e.target.closest('[data-i]'); if (!b || b.disabled) return;

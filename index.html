@@ -130,7 +130,7 @@
                 </select>
               </label>
             </span>
-            <button class="btn small" id="toStyle">📷 用這個角度生成風格圖</button>
+            <button class="btn small" id="toStyle">📷 用這個角度生成氛圍圖</button>
           </div>
           <div class="board-canvas" id="boardCanvas" hidden>
             <canvas id="plan" aria-label="房間平面圖，可以拖曳家具"></canvas>
@@ -143,6 +143,7 @@
                 <button class="tool-btn" id="camReset" title="回到預設角度">重設視角</button>
               </div>
               <div class="tag3d" id="tag3d" hidden></div>
+              <div class="style-tools" id="styleTools" role="radiogroup" aria-label="3D 風格"></div>
               <p class="no3d" id="no3d" hidden>這個瀏覽器沒辦法顯示 3D，請改用「平面圖」。</p>
             </div>
             <p class="board-hint">拖曳家具移動・拖曳空白處旋轉・滾輪縮放・右鍵拖曳平移・雙擊家具旋轉 90°・選取後按 Delete 刪除<br>也可以直接把「加入家具」裡的家具拖進房間。</p>
@@ -158,6 +159,13 @@
         </div>
 
         <div class="inspector">
+          <details class="group arrange" open>
+            <summary>🪄 不知道怎麼排？</summary>
+            <p class="note">先把想放的家具都加進房間（點下面「加入家具」或用自訂尺寸），再按「幫我排」。會一起考慮床頭櫃放床邊、椅子放書桌前、茶几放沙發前、電視櫃對著沙發、書桌靠窗…，算出 3 種擺法讓你挑。</p>
+            <button class="btn" id="autoArrange">幫我排</button>
+            <div class="plans" id="plans"></div>
+          </details>
+
           <details class="group" open>
             <summary>房間尺寸</summary>
             <div class="field-row three">
@@ -206,6 +214,17 @@
           </div>
         </div>
       </div>
+      <section class="shop-wrap" aria-labelledby="h-shop">
+        <div class="shop-head">
+          <div>
+            <h2 id="h-shop" class="group-title">🛒 購物清單</h2>
+            <p class="note" id="shopStyle"></p>
+          </div>
+          <button class="ghost-btn" id="copyShop">複製清單</button>
+        </div>
+        <div class="table-wrap"><table id="shopTable" class="shop-table"></table></div>
+        <p class="note">尺寸是你在房間裡排的大小，買的時候寧可小一點。連結是購物網站的搜尋結果，請自己確認商品尺寸。</p>
+      </section>
     </section>
 
     <!-- ===== 換風格 ===== -->
@@ -357,6 +376,8 @@
 <script src="js/plan.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/arrange.js"></script>
+<script src="js/shop.js"></script>
 <script src="js/log.js"></script>
 <script src="js/main.js"></script>
 <!-- 3D 擺放：Three.js（MIT 授權，放在 js/vendor，不用連外部網站） -->

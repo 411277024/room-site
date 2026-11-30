@@ -76,7 +76,7 @@ function init() {
   const floorTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 256;
     const g = c.getContext('2d');
-    g.fillStyle = '#E3CDA6'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, 256, 256);     // 白底木紋，顏色由風格決定（material.color 相乘）
     for (let i = 0; i < 8; i++) {
       g.fillStyle = `rgba(143,109,58,${0.04 + (i % 3) * 0.025})`; g.fillRect(0, i * 32, 256, 32);
       g.fillStyle = 'rgba(143,109,58,.28)'; g.fillRect(0, i * 32, 256, 1.5);
@@ -86,7 +86,26 @@ function init() {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
   })();
-  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85, color: '#E3CDA6' });
+
+  /* ---------- 風格：同一組模型，換材質顏色 ----------
+     順序和 ai.js 的 STYLES 一樣（日式無印、北歐風、韓系奶油、工業風、現代簡約、復古中古） */
+  const THEMES = [
+    { woodLight: '#DCC39B', woodMid: '#C9A77A', woodDark: '#A88559', white: '#F6F3EC', cream: '#EDE6D8', fabric: '#D9D2C3', fabricSoft: '#E6DFD1', blanket: '#D8CDB8', accent: '#C8B08A', wall: '#F4F1EA', floor: '#F2E3C6', rugA: '#D9CDB7', rugB: '#E8DFCE', metal: '#9A958C', doorWood: '#CDB08A', frame: '#BFA98A' },
+    { woodLight: '#E2C99F', woodMid: '#D1B285', woodDark: '#3A3A3A', white: '#F7F7F4', cream: '#EFEFEA', fabric: '#C9CCC8', fabricSoft: '#DADDD8', blanket: '#8FA88F', accent: '#7C9A7E', wall: '#F7F7F5', floor: '#F3E6CF', rugA: '#E4E2DC', rugB: '#F2F0EA', metal: '#2F2F2F', doorWood: '#E8E4DC', frame: '#3A3A3A' },
+    { woodLight: '#EBDCC3', woodMid: '#E0CBAA', woodDark: '#D3BC98', white: '#FBF6EC', cream: '#F5EBDA', fabric: '#EEE3D0', fabricSoft: '#F6EDDF', blanket: '#E8D3B5', accent: '#DDBF98', wall: '#FAF4EA', floor: '#F1E3CB', rugA: '#F1E6D5', rugB: '#F8F0E4', metal: '#C9B79A', doorWood: '#F0E6D6', frame: '#E0D2BC' },
+    { woodLight: '#8A6748', woodMid: '#5E4532', woodDark: '#2B2B2B', white: '#D9D6D0', cream: '#BFB8AC', fabric: '#6B4E3A', fabricSoft: '#7D6550', blanket: '#5F6B62', accent: '#A0522D', wall: '#C9C5BE', floor: '#B89A7A', rugA: '#6E6A64', rugB: '#8A857D', metal: '#2B2B2B', doorWood: '#4A4A4A', frame: '#2B2B2B' },
+    { woodLight: '#ECEDEE', woodMid: '#B9BDC1', woodDark: '#3A3D40', white: '#FAFAFA', cream: '#E6E7E8', fabric: '#9EA3A8', fabricSoft: '#B8BCC0', blanket: '#5E6368', accent: '#2F3337', wall: '#F2F2F1', floor: '#E4E0DA', rugA: '#C9CBCD', rugB: '#DCDDDE', metal: '#3A3D40', doorWood: '#E2E3E4', frame: '#3A3D40' },
+    { woodLight: '#9A6640', woodMid: '#7A4B2A', woodDark: '#5A361E', white: '#F1E8D8', cream: '#E9DCC0', fabric: '#D9A441', fabricSoft: '#E2B65A', blanket: '#2F6F6A', accent: '#2F6F6A', wall: '#EFE6D6', floor: '#C89A6B', rugA: '#B5653A', rugB: '#D9A441', metal: '#B08D57', doorWood: '#7A4B2A', frame: '#5A361E' },
+  ];
+  let themeIdx = -1;
+  function setTheme(i) {
+    const t = THEMES[i] || THEMES[0];
+    themeIdx = i;
+    for (const k in t) if (MAT[k]) MAT[k].color.set(t[k]);
+    floorMat.color.set(t.floor);
+    dirty = true;
+  }
 
   /* ---------- 小工具：方塊（y 是底部高度）、圓柱 ---------- */
   function box(w, h, d, mat, x = 0, y = 0, z = 0, r = 0) {
@@ -755,5 +774,6 @@ function init() {
     updateTag();
   })();
 
-  window.Room3D = { ok: true, update, snapshot, viewInfo, getPose, setPose, poseKey, cornerPose, clearGhost, focusSelected, resize };
+  setTheme(typeof styleIdx === 'number' ? styleIdx : 0);
+  window.Room3D = { ok: true, update, snapshot, viewInfo, getPose, setPose, poseKey, cornerPose, clearGhost, focusSelected, resize, setTheme };
 }

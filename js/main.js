@@ -15,14 +15,16 @@ document.addEventListener('DOMContentLoaded', () => {
   $$('[data-go]').forEach(b => b.addEventListener('click', () => showView(b.dataset.go)));
   // 頁面裡互相連結的按鈕（例如「到規劃擺放查看」）
   document.addEventListener('click', e => { const b = e.target.closest('[data-view-link]'); if (b) showView(b.dataset.viewLink); });
-  // 規劃擺放 → 用這個擺法生成風格圖
+  // 規劃擺放 → 用這個角度生成氛圍圖
   $('#toStyle').onclick = () => {
     if (!S.furn.length) { toast('先放幾件家具，再生成風格圖', 'bad'); return; }
     setMode('plan'); showView('ai');
   };
 
-  bindPlan(); bindAI(); bindLog();
-  renderOpenings(); renderPresets(); renderModes(); renderRoomTypes(); renderStyles(); renderCompare(); renderLog();
+  bindPlan(); bindAI(); bindLog(); bindArrange(); bindShop();
+  renderOpenings(); renderPresets(); renderModes(); renderRoomTypes(); renderStyles(); renderPlanStyles(); renderCompare(); renderLog();
+  // 3D 左下角的風格按鈕：和「換風格」頁共用
+  $('#styleTools').onclick = e => { const b = e.target.closest('[data-i]'); if (b) setStyle(+b.dataset.i); };
   checkServer();
 
   // 預設放一張床，讓第一次打開就看得到效果

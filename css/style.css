@@ -377,6 +377,44 @@ td.empty { color: var(--ink-soft); text-align: center; padding: 28px; white-spac
 .undo-group .icon-btn:disabled { opacity: .35; cursor: default; }
 .chip[draggable=true] { cursor: grab; }
 
+/* 3D 左下角：風格切換 */
+.style-tools { position: absolute; left: 10px; bottom: 10px; right: 10px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 2; pointer-events: none; }
+.style-pill {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
+  background: #f8f9f6e6; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px 4px 6px;
+  font-size: 12px; cursor: pointer; color: var(--ink); box-shadow: 0 1px 4px #1f3a2e14;
+}
+.style-pill .dots { display: inline-flex; }
+.style-pill .dots i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #0000001a; margin-left: -3px; }
+.style-pill .dots i:first-child { margin-left: 0; }
+.style-pill[aria-checked=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.mock-badge.mood { background: var(--ink); }
+
+/* 幫我排 */
+.arrange { border-color: var(--oak-deep); background: #fbf8f1; }
+.arrange .btn { width: 100%; }
+.plans { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.plans .note { margin: 0; }
+.plan-card { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-s); padding: 8px; }
+.plan-card img { width: 108px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 3px; flex: none; background: #F4F5F1; }
+.plan-info { display: flex; flex-direction: column; gap: 3px; font-size: 13px; min-width: 0; }
+.plan-info .ok { color: var(--ink-soft); }
+.plan-info .bad { color: var(--alert); }
+.small-btn { padding: 4px 10px !important; font-size: 13px; align-self: flex-start; width: auto !important; margin-top: 2px; }
+
+/* 購物清單 */
+.shop-wrap { margin-top: 28px; }
+.shop-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.shop-head .note { margin: 0; }
+.shop-head .ghost-btn { margin: 0; }
+.shop-table td { white-space: normal; vertical-align: top; }
+.shop-table td.num { white-space: nowrap; }
+.shop-table td.tip { color: var(--ink-soft); font-size: 13px; min-width: 180px; }
+.shop-table .bad { color: var(--alert); font-size: 12px; }
+.shop-table .links { white-space: nowrap; }
+.shop-table .links a { display: inline-block; margin: 0 8px 4px 0; color: var(--ink); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.shop-wrap + .note, .shop-wrap > .note:last-child { margin-top: 8px; }
+
 /* 換風格：已生成的角度縮圖 */
 #shotsWrap .sub { margin-top: 12px; }
 .shots { display: flex; gap: 8px; flex-wrap: wrap; }
