@@ -169,7 +169,13 @@ function renderCompare() {
     return;
   }
   c.style.aspectRatio = `${before.w} / ${before.h}`;
-  if (!afterSrc) { c.innerHTML = `<img class="cmp-img" src="${before.src}" alt="${before.label}"><span class="cmp-tag left">${before.label}</span>`; return; }
+  if (!afterSrc) {
+    // 照我的擺法：這個角度還沒生成 → 直接在圖上給一個按鈕
+    const hint = modeId === 'plan' && !$('#compare').classList.contains('loading')
+      ? `<div class="cmp-hint"><span>${ANGLE_NAMES[view3d.angle]} 還沒有改造圖</span><button class="btn" data-gen-here>生成這個角度</button></div>` : '';
+    c.innerHTML = `<img class="cmp-img" src="${before.src}" alt="${before.label}"><span class="cmp-tag left">${before.label}</span>${hint}`;
+    return;
+  }
   c.innerHTML = `
     <img class="cmp-img" src="${afterSrc}" alt="改造後">
     <img class="cmp-img cmp-before" src="${before.src}" alt="${before.label}">
@@ -260,7 +266,7 @@ async function generateImage() {
   const m = mode(), st = STYLES[styleIdx], btn = $('#genImg');
   let images, mockBase, res, key = null, angleRef = null;
   if (modeId === 'plan') {
-    if (!S.furn.length) { $('#aiErr').textContent = '平面圖還是空的，先到「規劃擺放」放幾件家具。'; return; }
+    if (!S.furn.length) { $('#aiErr').textContent = '平面圖還是空的，先到「規劃擺放」放幾件家具。'; return false; }
     planShot = await render3DForAI();
     key = resultKey();
     // 其他角度已經有真的 AI 結果，就一起送過去當參考
@@ -269,12 +275,13 @@ async function generateImage() {
     images = [planShot.b64, ...(photo ? [photo.b64] : []), ...(angleRef ? [angleRef] : [])];
     mockBase = planShot; res = `${planShot.w}×${planShot.h}${photo ? '＋照片' : ''}${angleRef ? '＋參考角度' : ''}`;
   } else {
-    if (!photo) { $('#aiErr').textContent = modeId === 'empty' ? '請先選一張空房間的照片。' : '請先選一張房間照片。'; return; }
+    if (!photo) { $('#aiErr').textContent = modeId === 'empty' ? '請先選一張空房間的照片。' : '請先選一張房間照片。'; return false; }
     images = [photo.b64]; mockBase = photo; res = `${photo.w}×${photo.h}`;
   }
   const t0 = performance.now();
-  setBusy(btn, true); renderCompare(); $('#compare').classList.add('loading');
-  $$('#angles button').forEach(b => b.disabled = true);
+  let ok = false;
+  setBusy(btn, true); $('#compare').classList.add('loading'); renderCompare();
+  $$('#angles button, #genAll').forEach(b => b.disabled = true);
   try {
     const r = await aiImage(buildImagePrompt(modeId === 'plan' && !!photo, !!angleRef), images, mockBase), ms = performance.now() - t0;
     afterSrc = r.image; afterIsMock = provider() === 'mock';
@@ -285,12 +292,29 @@ async function generateImage() {
     $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? 'AI 會盡量照方塊的位置畫，但不保證完全精準，放不放得下請以平面圖的檢查為準。' : '');
     if (key) { RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: $('#afterCap').textContent }); renderAngles(); }
     addLog(`改造圖・${m.name}`, { ...r, res }, ms, true);
+    ok = true;
   } catch (err) {
     $('#aiErr').textContent = err.message;
+    toast('生成失敗：' + err.message.split('\n')[0], 'bad');
     addLog(`改造圖・${m.name}`, { res }, performance.now() - t0, false, err.message);
   }
   $('#compare').classList.remove('loading'); setBusy(btn, false);
-  $$('#angles button').forEach(b => b.disabled = false);
+  $$('#angles button, #genAll').forEach(b => b.disabled = false);
+  if (!ok) renderCompare();
+  return ok;
+}
+
+/* 四個角度一次生成：只生成還沒有結果的角度，失敗就停下來 */
+async function generateAllAngles() {
+  const todo = [0, 1, 2, 3].filter(a => !RESULTS.has(resultKey(a)));
+  if (!todo.length) { toast('四個角度都已經生成過了'); return; }
+  for (const [n, a] of todo.entries()) {
+    view3d.angle = a;
+    await updateModeUI();
+    toast(`正在生成${ANGLE_NAMES[a]}（${n + 1}/${todo.length}）`);
+    if (!await generateImage()) return;
+  }
+  toast('全部角度都生成好了，點上面的角度切換查看');
 }
 
 /* ---------- 推薦家具 ---------- */
@@ -369,6 +393,8 @@ function bindAI() {
   $('#maxSide').onchange = prepPhoto;
   $('#provider').onchange = () => onProvider(false);
   $('#genImg').onclick = generateImage;
+  $('#genAll').onclick = generateAllAngles;
+  $('#compare').addEventListener('click', e => { if (e.target.closest('[data-gen-here]')) generateImage(); });
   $('#genFurn').onclick = suggestFurniture;
   $('#suggList').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { placeSugg(+b.dataset.i); renderSugg(); } };
   $('#addAll').onclick = () => {

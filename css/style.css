@@ -387,6 +387,14 @@ td.empty { color: var(--ink-soft); text-align: center; padding: 28px; white-spac
 .angle-seg button + button { border-left: 1px solid var(--line); }
 .angle-seg button[aria-checked=true] { background: var(--ink); color: var(--paper); }
 .angle-seg button:disabled { opacity: .5; cursor: progress; }
+.angle-bar .ghost-btn { margin: 0; }
+.cmp-hint {
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px;
+  background: #f8f9f6f2; border: 1px solid var(--line); border-radius: var(--radius-m);
+  box-shadow: 0 4px 16px #1f3a2e26; font-size: 14px; white-space: nowrap;
+}
+.cmp-hint .btn { padding: 6px 14px; font-size: 14px; }
 
 /* ---------- 響應式 ---------- */
 @media (max-width: 1100px) {
