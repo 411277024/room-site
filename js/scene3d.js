@@ -6,8 +6,8 @@
    座標：平面圖的 x → 3D 的 x，平面圖的 y → 3D 的 z，離地高度 → 3D 的 y（單位都是公分）
    ========================================================= */
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js';
-import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const host = document.getElementById('room3d');
 const tag = document.getElementById('tag3d');
