@@ -195,7 +195,8 @@ async function callServer(url, payload) {
 }
 async function aiImage(prompt, images, mockBase) {
   if (provider() === 'mock') return mockImage(mockBase);
-  return callServer('/api/redesign', { images, prompt, model: $('#imgModel').value, quality: $('#imgQuality').value });
+  // 照我的擺法：要求模型盡量貼近參考圖的構圖（模型不支援時，伺服器會自動拿掉再試）
+  return callServer('/api/redesign', { images, prompt, model: $('#imgModel').value, quality: $('#imgQuality').value, fidelity: modeId === 'plan' ? 'high' : undefined });
 }
 async function aiText(prompt) {
   if (provider() === 'mock') return mockText(prompt);
@@ -242,10 +243,10 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
       'Add a complete, realistic furniture set that fits the room size and leaves a clear walking path from the door.',
       realism, 'The result must look like a real photograph taken in the same room.'],
     plan: [`The first image is a simple 3D block model of a ${room}, shown as a cut-away dollhouse view with the near walls removed.`,
-      'Each beige box is one piece of furniture at its exact position, size and height; flat green rectangles are rugs. The list below says what each box is.',
-      `Turn this model into a photorealistic interior rendering in ${st.en}, from exactly the same camera angle and with the same cut-away dollhouse framing.`,
-      'Every piece of furniture must stay at the same position, size and height as its box. Wall-mounted items stay mounted on the wall at their height. Do not add large furniture that is not in the list; small decor such as plants, cushions, books and lamps is fine.',
-      'Windows (light blue) and doors (brown) stay where they are.',
+      'This is a precise floor plan, not a loose suggestion: each coloured box is one real piece of furniture at its exact position, size, orientation and height; flat coloured rectangles on the floor are rugs. The list at the end says which colour is which piece.',
+      `Turn this model into a photorealistic interior rendering in ${st.en}, from exactly the same camera angle and with the same cut-away dollhouse framing, so the rendering lines up with the model when they are overlaid.`,
+      'Replace each box with the real furniture it stands for, occupying the same footprint. Wall-mounted items stay mounted on the wall at their height. Empty floor in the model must stay empty floor. Only small decor such as plants, cushions, books and small lamps may be added.',
+      'Windows are the light blue panels and doors are the brown panels or gaps in the low near walls; keep them exactly where they are.',
       hasPhotoRef ? 'The second image is a photo of the real room: match its wall colour, flooring, window view and natural light where it suits the chosen style.' : '',
       hasAngleRef ? 'The last image is an earlier rendering of this same room seen from a different corner. Keep exactly the same furniture designs, materials, colours, rug, plants and decor as in that rendering, so both views clearly show the same room; only the camera position changes, following the block model.' : '',
       realism, describeLayoutForAI()],

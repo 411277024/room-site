@@ -112,8 +112,20 @@ function render3D(canvas, { issues = {}, labels = true, fitWidth = 800, maxHeigh
   items.forEach(({ f, r }) => {
     const z0 = zOf3(f), z1 = z0 + f.h, bad = issues[f.id]?.length;
     const x0 = r.x, x1 = r.x + r.w, y0 = r.y, y1 = r.y + r.h;
+    // 給 AI 的圖：每件家具一個顏色，文字說明裡用顏色對應「這個方塊是什麼」
+    const tint = labels ? null : aiColorOf(f);
     if (flat(f)) {
-      poly([P(x0, y0, .5), P(x1, y0, .5), P(x1, y1, .5), P(x0, y1, .5)], C3.rug, C3.edge, .8);
+      poly([P(x0, y0, .5), P(x1, y0, .5), P(x1, y1, .5), P(x0, y1, .5)], tint ? tint.top : C3.rug, C3.edge, .8);
+    } else if (tint) {
+      const sides = [
+        { n: [0, -1], pts: [[x0, y0], [x1, y0]] }, { n: [1, 0], pts: [[x1, y0], [x1, y1]] },
+        { n: [0, 1], pts: [[x1, y1], [x0, y1]] }, { n: [-1, 0], pts: [[x0, y1], [x0, y0]] },
+      ];
+      sides.filter(sd => facing(...sd.n) > 0).forEach(sd => {
+        const [[ax, ay], [bx, by]] = sd.pts;
+        poly([P(ax, ay, z0), P(bx, by, z0), P(bx, by, z1), P(ax, ay, z1)], Math.abs(sd.n[0]) > 0 ? tint.a : tint.b, C3.edge);
+      });
+      poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], tint.top, C3.edge);
     } else {
       const sides = [
         { n: [0, -1], pts: [[x0, y0], [x1, y0]] }, { n: [1, 0], pts: [[x1, y0], [x1, y1]] },
@@ -163,21 +175,67 @@ async function render3DForAI(width = 1024) {
   return { blob, b64: await blobToB64(blob), w: c.width, h: c.height, dataUrl: c.toDataURL('image/jpeg', .9) };
 }
 
-/* 給 AI 的文字說明：每件家具是什麼、靠哪面牆、多大、離地多高 */
+/* 給 AI 的參考圖：每件家具一個好分辨的顏色（避開窗戶的淺藍和門的咖啡色） */
+const AI_COLORS = [
+  ['red', 0], ['yellow', 50], ['green', 125], ['purple', 275], ['orange', 25],
+  ['teal', 172], ['pink', 325], ['violet-blue', 230], ['lime', 85], ['magenta', 300],
+];
+function aiColorOf(f) {
+  const i = Math.max(0, S.furn.findIndex(o => o.id === f.id));
+  const [name, hue] = AI_COLORS[i % AI_COLORS.length];
+  const dark = i >= AI_COLORS.length;   // 超過 10 件：同色相、深一點
+  const l = dark ? 48 : 66;
+  return { name: (dark ? 'dark ' : '') + name, top: `hsl(${hue},62%,${l + 8}%)`, a: `hsl(${hue},55%,${l - 6}%)`, b: `hsl(${hue},50%,${l - 16}%)` };
+}
+
+// 常見家具的英文名稱：AI 看英文比較不會猜錯
+const FURN_EN = {
+  單人床: 'single bed', 雙人床: 'double bed', 書桌: 'desk', 椅子: 'chair', 衣櫃: 'wardrobe', 書櫃: 'bookshelf',
+  床頭櫃: 'nightstand', 雙人沙發: 'two-seat sofa', 沙發: 'sofa', 茶几: 'coffee table', 電視櫃: 'low TV cabinet',
+  穿衣鏡: 'standing full-length mirror', 地毯: 'rug', 吊櫃: 'wall-mounted cabinet', 牆面層板: 'wall shelf',
+  壁掛電視: 'wall-mounted TV', 冷氣: 'wall-mounted air conditioner', 梳妝台: 'dressing table', 鞋櫃: 'shoe cabinet',
+  餐桌: 'dining table', 收納櫃: 'storage cabinet', 單椅: 'armchair', 邊桌: 'side table', 落地燈: 'floor lamp',
+};
+const furnEn = name => FURN_EN[name] || Object.entries(FURN_EN).find(([zh]) => name.includes(zh))?.[1];
+
+/* 給 AI 的文字說明：用顏色對應每個方塊，並說明它在畫面上的位置、靠哪面牆、多大、多高 */
 function describeLayoutForAI() {
   const { W, L, H } = S.room;
-  const wallName = id => {
-    const hasWin = S.windows.some(o => o.wall === id), hasDoor = S.doors.some(o => o.wall === id);
-    return hasWin && hasDoor ? 'the wall with the window and the door' : hasWin ? 'the window wall' : hasDoor ? 'the door wall' : `the plain ${id === 'top' || id === 'bottom' ? 'long' : 'side'} wall`;
+  const az = [45, 135, 225, 315][view3d.angle] * Math.PI / 180, ca = Math.cos(az), sa = Math.sin(az);
+  const R = Math.hypot(W, L) / 2;
+  // 跟 render3D 一樣的投影：sx 越大越右邊，d 越大越靠近鏡頭（畫面下方）
+  const view = (x, y) => { const dx = x - W / 2, dy = y - L / 2; return { sx: (dx * ca - dy * sa) / R, d: (dx * sa + dy * ca) / R }; };
+  const walls = { top: [W / 2, 0, 0, -1], bottom: [W / 2, L, 0, 1], left: [0, L / 2, -1, 0], right: [W, L / 2, 1, 0] };
+  const wallLabel = id => {
+    const [x, y, nx, ny] = walls[id], v = view(x, y);
+    if (nx * sa + ny * ca >= 0) return v.sx < 0 ? 'the cut-away near-left wall' : 'the cut-away near-right wall';
+    return v.sx < 0 ? 'the back-left wall' : 'the back-right wall';
   };
-  const lines = S.furn.map((f, i) => {
+  const spot = (x, y) => {
+    const v = view(x, y);
+    const h = v.sx < -.3 ? 'left' : v.sx > .3 ? 'right' : 'center';
+    const d = v.d < -.3 ? 'back' : v.d > .3 ? 'front' : 'middle';
+    return d === 'middle' && h === 'center' ? 'the middle' : `the ${d}-${h}`;
+  };
+  const lines = S.furn.map(f => {
     const r = rectOf(f), touch = [];
     if (r.y <= .5) touch.push('top'); if (r.y + r.h >= L - .5) touch.push('bottom');
     if (r.x <= .5) touch.push('left'); if (r.x + r.w >= W - .5) touch.push('right');
-    const where = touch.length ? `against ${touch.map(wallName).join(' and ')}` : 'free-standing in the room';
+    const where = touch.length ? `against ${touch.map(wallLabel).join(' and ')}` : 'free-standing, not touching any wall';
     const z = f.z || 0;
     const height = z > 0 ? `mounted on the wall, bottom ${z} cm above the floor, ${f.h} cm tall` : (f.h <= 3 ? 'a flat rug on the floor' : `standing on the floor, ${f.h} cm tall`);
-    return `${i + 1}. "${f.name}" (Traditional Chinese name), footprint ${f.w}×${f.d} cm, ${height}, ${where}.`;
+    const what = furnEn(f.name) ? `a ${furnEn(f.name)}` : `furniture called "${f.name}" (Traditional Chinese)`;
+    return `- The ${aiColorOf(f).name} box is ${what}: ${f.w}×${f.d} cm, ${height}, in ${spot(r.x + r.w / 2, r.y + r.h / 2)} of the image, ${where}.`;
   });
-  return `Room: ${W}×${L} cm floor, ceiling ${H} cm. Windows: ${S.windows.length}, doors: ${S.doors.length}.\nFurniture boxes in the model:\n${lines.join('\n')}`;
+  const openings = [
+    ...S.windows.map(o => `a window on ${wallLabel(o.wall)}`),
+    ...S.doors.map(o => `a door on ${wallLabel(o.wall)}`),
+  ];
+  return [
+    `Room: ${W}×${L} cm floor, ceiling ${H} cm.`,
+    `Openings: ${openings.join('; ') || 'none'}. These are the ONLY windows and doors: do not add any other door, window or opening anywhere.`,
+    `Each coloured box below is exactly one piece of furniture. Draw exactly these ${S.furn.length} pieces, each at the same place, size and orientation as its box; do not move, swap, merge or replace them, and do not add any other large furniture.`,
+    ...lines,
+    'The box colours only identify the furniture; use real materials in the chosen style instead of these colours.',
+  ].join('\n');
 }

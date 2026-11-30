@@ -91,21 +91,32 @@ function requireKey() {
 async function redesign(req, res) {
   requireKey();
   rateLimit(req, 'image', 6);
-  const { image, images, prompt, model, quality } = await readJson(req);
+  const { image, images, prompt, model, quality, fidelity } = await readJson(req);
   const list = (Array.isArray(images) && images.length ? images : image ? [image] : []).slice(0, 4);
   if (!list.length || !prompt) throw httpError(400, '缺少圖片或描述');
   if (!MODEL_NAME.test(model || '')) throw httpError(400, '模型名稱不正確');
 
-  const form = new FormData();
-  form.append('model', model);
-  form.append('prompt', String(prompt).slice(0, 4000));
-  if (['low', 'medium', 'high'].includes(quality)) form.append('quality', quality);
-  // 一張圖用 image；多張圖（例如 3D 擺法圖＋房間照片）用 image[]
-  list.forEach((b64, i) => form.append(list.length > 1 ? 'image[]' : 'image', new Blob([Buffer.from(b64, 'base64')], { type: 'image/jpeg' }), `input-${i + 1}.jpg`));
+  const buildForm = withFidelity => {
+    const form = new FormData();
+    form.append('model', model);
+    form.append('prompt', String(prompt).slice(0, 8000));
+    if (['low', 'medium', 'high'].includes(quality)) form.append('quality', quality);
+    // input_fidelity=high：盡量保留參考圖的構圖（「照我的擺法」用）
+    if (withFidelity) form.append('input_fidelity', 'high');
+    // 一張圖用 image；多張圖（例如 3D 擺法圖＋房間照片）用 image[]
+    list.forEach((b64, i) => form.append(list.length > 1 ? 'image[]' : 'image', new Blob([Buffer.from(b64, 'base64')], { type: 'image/jpeg' }), `input-${i + 1}.jpg`));
+    return form;
+  };
+  const callOpenAI = form => fetch(`${OPENAI_BASE}/images/edits`, { method: 'POST', headers: { Authorization: `Bearer ${OPENAI_KEY}` }, body: form });
 
   const t0 = Date.now();
-  const r = await fetch(`${OPENAI_BASE}/images/edits`, { method: 'POST', headers: { Authorization: `Bearer ${OPENAI_KEY}` }, body: form });
-  const text = await r.text();
+  let r = await callOpenAI(buildForm(fidelity === 'high'));
+  let text = await r.text();
+  // 有些模型不支援 input_fidelity：拿掉這個參數再試一次
+  if (!r.ok && r.status === 400 && fidelity === 'high' && /fidelity/i.test(text)) {
+    r = await callOpenAI(buildForm(false));
+    text = await r.text();
+  }
   const openaiMs = Date.now() - t0;
   if (!r.ok) throw httpError(r.status, explainOpenAIError(r.status, text));
 
