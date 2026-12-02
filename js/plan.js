@@ -16,6 +16,8 @@ let nextId = 1;
 
 const CELL = 5;                                         // 動線檢查的格子大小（cm）
 const WALK_CLEAR = 150;                                 // 底部離地超過這個高度（約肩膀），人可以從下面走過
+const WALK_MIN = 45;                                   // 側身勉強過得去的寬度（cm）
+const isMovable = f => /椅|凳/.test(f.name) && !/沙發/.test(f.name) && Math.max(f.w, f.d) <= 75;   // 椅子可以推開，不算擋路
 const walkCheck = () => $('#aisle').value !== '0';       // 走道寬選「不檢查」時，不管走不走得過去
 const personR = () => walkCheck() ? Number($('#aisle').value) / 2 : 15;    // 走道寬的一半（不檢查時只用來算可走動面積）
 
@@ -61,8 +63,8 @@ const blocksWinLight = (f, w) => !isFlat(f) && overlap(rectOf(f), zoneOf(w, 40))
 const blocksWindow = (f, w) => blocksWinPath(f, w) || blocksWinLight(f, w);
 const touchesWall = f => { const r = rectOf(f), { W, L } = S.room; return r.x <= .5 || r.y <= .5 || r.x + r.w >= W - .5 || r.y + r.h >= L - .5; };
 
-function doorEntry(d) {
-  const { W, L } = S.room, c = d.pos + d.width / 2, k = personR() + 5;
+function doorEntry(d, r = personR()) {
+  const { W, L } = S.room, c = d.pos + d.width / 2, k = r + 5;
   return { top: { x: c, y: k }, bottom: { x: c, y: L - k }, left: { x: k, y: c }, right: { x: W - k, y: c } }[d.wall];
 }
 
@@ -94,63 +96,39 @@ function analyze(list = S.furn) {
         issues[list[j].id].push(`和「${list[i].name}」撞在一起`);
       }
 
+  /* ---------- 動線：算兩種寬度 ----------
+     舒服的走道寬（使用者選的，預設 60 cm）和「側身勉強過得去」的 45 cm。
+     只有連側身都過不去才算問題；只能側身過的地方標成黃色提醒。
+     人當成圓形（不是方形），才繞得過家具的轉角；椅子可以推開，不算擋路。 */
   const nx = Math.ceil(W / CELL), ny = Math.ceil(L / CELL);
-  const blocked = new Uint8Array(nx * ny), reach = new Uint8Array(nx * ny);
-  const obstacles = list.filter(blocksWalk).map(rectOf);
-  const grown = obstacles.map(r => ({ x: r.x - R, y: r.y - R, w: r.w + 2 * R, h: r.h + 2 * R }));
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const cx = (i + .5) * CELL, cy = (j + .5) * CELL, k = j * nx + i;
-    if (cx < R || cy < R || cx > W - R || cy > L - R) { blocked[k] = 1; continue; }
-    for (const g of grown) if (cx > g.x && cx < g.x + g.w && cy > g.y && cy < g.y + g.h) { blocked[k] = 1; break; }
-  }
+  const warn = [];
+  const walkObs = list.filter(f => blocksWalk(f) && !isMovable(f)).map(rectOf);
+  const RMIN = Math.min(R, WALK_MIN / 2);
+  const comfy = walkMap(walkObs, R, nx, ny), tight = walkMap(walkObs, RMIN, nx, ny);
+  const reach = tight.reach, cover = comfy.cover;
+  const narrow = new Uint8Array(nx * ny);
+  let narrowCount = 0;
+  for (let k = 0; k < nx * ny; k++) if (tight.cover[k] && !comfy.cover[k]) { narrow[k] = 1; narrowCount++; }
 
-  const queue = [];
   if (!S.doors.length) global.push('還沒有設定門，所以沒辦法檢查動線。');
-  S.doors.forEach((d, n) => {
-    const p = doorEntry(d);
-    const i = Math.min(nx - 1, Math.max(0, Math.floor(p.x / CELL)));
-    const j = Math.min(ny - 1, Math.max(0, Math.floor(p.y / CELL)));
-    const k = j * nx + i;
-    if (blocked[k]) { if (walkCheck()) global.push(`門 ${n + 1} 一進來就被擋住，沒有 ${R * 2} cm 寬的走道。`); }
-    else if (!reach[k]) { reach[k] = 1; queue.push(k); }
-  });
-  while (queue.length) {
-    const k = queue.pop();
-    const i = k % nx, j = (k / nx) | 0;
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di, b = j + dj;
-      if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
-      const kk = b * nx + a;
-      if (!blocked[kk] && !reach[kk]) { reach[kk] = 1; queue.push(kk); }
-    }
+  if (walkCheck()) {
+    S.doors.forEach((d, n) => {
+      if (tight.startBlocked[n]) global.push(`門 ${n + 1} 一進來就被擋住，連側身（${WALK_MIN} cm）都過不去。`);
+      else if (comfy.startBlocked[n]) warn.push(`門 ${n + 1} 進來的地方不到 ${R * 2} cm，要側身才過得去。`);
+    });
+    if (narrowCount * CELL * CELL >= 1500) warn.push(`黃色的地方要經過不到 ${R * 2} cm 的窄處才走得到，要側身過（不算問題，只是提醒）。`);
   }
-  // 可以進出的落地窗：從門口要走得到
+  // 可以進出的落地窗：從門口要走得到（側身也算）
   S.windows.forEach((w, n) => {
     if (!w.door || !S.doors.length || !walkCheck()) return;
-    const p = doorEntry(w);
+    const p = doorEntry(w, RMIN);
     const i = Math.min(nx - 1, Math.max(0, Math.floor(p.x / CELL))), j = Math.min(ny - 1, Math.max(0, Math.floor(p.y / CELL)));
     if (!reach[j * nx + i]) global.push(`窗戶 ${n + 1} 設定成可以進出，但從門口走不到它，沒辦法到陽台。`);
   });
-  // 把「人可以站的中心點」往外擴半個走道寬，變成「人身體實際碰得到的地方」
-  const rc = Math.round(R / CELL);
-  const tmp = new Uint8Array(nx * ny), cover = new Uint8Array(nx * ny);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    if (!reach[j * nx + i]) continue;
-    for (let a = Math.max(0, i - rc); a <= Math.min(nx - 1, i + rc); a++) tmp[j * nx + a] = 1;
-  }
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    if (!tmp[j * nx + i]) continue;
-    for (let b = Math.max(0, j - rc); b <= Math.min(ny - 1, j + rc); b++) cover[b * nx + i] = 1;
-  }
-  let coverCount = 0;
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i; if (!cover[k]) continue;
-    const cx = (i + .5) * CELL, cy = (j + .5) * CELL;
-    if (obstacles.some(r => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)) cover[k] = 0; else coverCount++;
-  }
+  const coverCount = comfy.count;
 
   if (S.doors.length && walkCheck()) {
-    // 人站的位置離家具 m 公分以內，就算碰得到它
+    // 人站的位置離家具 m 公分以內，就算碰得到它（用側身也過得去的範圍來判斷）
     const near = (f, m) => {
       const r = rectOf(f);
       const i0 = Math.max(0, Math.floor((r.x - m) / CELL)), i1 = Math.min(nx - 1, Math.floor((r.x + r.w + m) / CELL));
@@ -160,23 +138,77 @@ function analyze(list = S.furn) {
     };
     const ARM = 50;   // 手往前伸大約 50 cm
     const floorOk = new Map();
-    list.filter(f => !isFlat(f) && !isHanging(f)).forEach(f => {
-      floorOk.set(f.id, near(f, R + 10));
-      if (!floorOk.get(f.id)) issues[f.id].push('人走不到它旁邊，動線被擋住了');
+    const floorItems = list.filter(f => !isFlat(f) && !isHanging(f));
+    floorItems.forEach(f => floorOk.set(f.id, isMovable(f) || near(f, RMIN + 10)));
+    // 床頭櫃這類小東西：緊貼著床或沙發，坐在上面伸手就拿得到
+    const seats = floorItems.filter(o => /床|沙發/.test(o.name) && !/床頭櫃/.test(o.name) && floorOk.get(o.id));
+    floorItems.forEach(f => {
+      if (floorOk.get(f.id) || Math.max(f.w, f.d) > 70) return;
+      const r = rectOf(f), g = { x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 };
+      if (seats.some(o => o.id !== f.id && overlap(g, rectOf(o)))) floorOk.set(f.id, true);
     });
+    floorItems.forEach(f => { if (!floorOk.get(f.id)) issues[f.id].push(`人走不到它旁邊，連側身（${WALK_MIN} cm）都過不去`); });
     // 吊櫃、層板這類懸空的：站在下面那件家具（例如書桌）前面伸手拿得到就可以
     list.filter(isHanging).forEach(f => {
       const under = list.filter(o => floorOk.has(o.id) && overlap(rectOf(o), rectOf(f)));
-      const ok = near(f, R + ARM) || under.some(o => floorOk.get(o.id));
+      const ok = near(f, RMIN + ARM) || under.some(o => floorOk.get(o.id));
       if (!ok) issues[f.id].push('人走不到它附近，伸手也拿不到');
     });
     // 地毯本來就是踩在上面的，不用檢查
   }
 
   const used = list.filter(blocksWalk).reduce((s, f) => s + f.w * f.d, 0);
-  return { issues, global, reach, cover, nx, ny, walkArea: coverCount * CELL * CELL / 10000, usedRatio: used / (W * L) };
+  return { issues, global, warn, reach, cover, narrow, nx, ny, walkArea: coverCount * CELL * CELL / 10000, usedRatio: used / (W * L) };
 }
 const countIssues = a => Object.values(a.issues).reduce((s, v) => s + v.length, 0) + a.global.length;
+
+/* 動線格子：房間切成 5 cm 的格子，算「人（半徑 R 的圓）站得下的中心點」，
+   從每個門口用 BFS 往外走，再把走得到的中心點往外擴 R，就是人身體碰得到的地方 */
+function walkMap(obs, R, nx, ny) {
+  const { W, L } = S.room, n = nx * ny;
+  const blocked = new Uint8Array(n), reach = new Uint8Array(n), cover = new Uint8Array(n);
+  // 容許半格（2.5 cm）的誤差：剛好 60 cm 的縫要算 60 cm，不要因為格子切法被算成太窄
+  const Rt = R - CELL / 2, R2 = Rt * Rt;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const cx = (i + .5) * CELL, cy = (j + .5) * CELL, k = j * nx + i;
+    if (cx < Rt || cy < Rt || cx > W - Rt || cy > L - Rt) { blocked[k] = 1; continue; }
+    for (const r of obs) {
+      const dx = Math.max(r.x - cx, 0, cx - (r.x + r.w)), dy = Math.max(r.y - cy, 0, cy - (r.y + r.h));
+      if (dx * dx + dy * dy < R2) { blocked[k] = 1; break; }
+    }
+  }
+  const queue = [], startBlocked = [];
+  S.doors.forEach(d => {
+    const p = doorEntry(d, R);
+    const i = Math.min(nx - 1, Math.max(0, Math.floor(p.x / CELL))), j = Math.min(ny - 1, Math.max(0, Math.floor(p.y / CELL)));
+    const k = j * nx + i;
+    startBlocked.push(!!blocked[k]);
+    if (!blocked[k] && !reach[k]) { reach[k] = 1; queue.push(k); }
+  });
+  while (queue.length) {
+    const k = queue.pop(), i = k % nx, j = (k / nx) | 0;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj;
+      if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+      const kk = b * nx + a;
+      if (!blocked[kk] && !reach[kk]) { reach[kk] = 1; queue.push(kk); }
+    }
+  }
+  // 走得到的中心點往外擴 R（用方形：房間的角落也算人碰得到，畫面上才不會每個角都缺一塊）
+  const rc = Math.round(R / CELL);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (!reach[j * nx + i]) continue;
+    for (let b = Math.max(0, j - rc); b <= Math.min(ny - 1, j + rc); b++)
+      for (let a = Math.max(0, i - rc); a <= Math.min(nx - 1, i + rc); a++) cover[b * nx + a] = 1;
+  }
+  let count = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i; if (!cover[k]) continue;
+    const cx = (i + .5) * CELL, cy = (j + .5) * CELL;
+    if (obs.some(r => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)) cover[k] = 0; else count++;
+  }
+  return { reach, cover, count, startBlocked };
+}
 
 /* ---------- 自動擺放 ----------
    列出所有不超出、不互撞、不擋門窗的位置，優先靠牆（懸空家具一定要靠牆），
@@ -305,6 +337,10 @@ function draw(A) {
     ctx.fillStyle = 'rgba(169,187,162,.5)';
     for (let j = 0; j < A.ny; j++) for (let i = 0; i < A.nx; i++)
       if (A.cover[j * A.nx + i]) ctx.fillRect(X(i * CELL), Y(j * CELL), Lg(CELL) + .6, Lg(CELL) + .6);
+    // 只能側身過的窄處：黃色
+    ctx.fillStyle = 'rgba(214,168,60,.5)';
+    for (let j = 0; j < A.ny; j++) for (let i = 0; i < A.nx; i++)
+      if (A.narrow?.[j * A.nx + i]) ctx.fillRect(X(i * CELL), Y(j * CELL), Lg(CELL) + .6, Lg(CELL) + .6);
   }
 
   // 家具：地毯 → 落地家具 → 懸空家具（畫在最上層，用虛線和半透明表示「在上面」）
@@ -519,7 +555,8 @@ function refresh() {
   $('#mUsed').textContent = `${Math.round(A.usedRatio * 100)}%`;
   $('#mIssues').textContent = n ? `${n} 個` : '沒有';
   $('#mIssues').classList.toggle('bad', n > 0);
-  $('#globalIssues').innerHTML = A.global.map(g => `<div class="global">${esc(g)}</div>`).join('');
+  $('#globalIssues').innerHTML = A.global.map(g => `<div class="global">${esc(g)}</div>`).join('')
+    + (A.warn || []).map(g => `<div class="global warn">${esc(g)}</div>`).join('');
   if (!S.dragging && typeof renderShop === 'function') renderShop(A);     // 拖曳中不用一直更新清單
   const sel = S.furn.find(f => f.id === S.selected), selIssues = sel ? A.issues[sel.id] : [];
   $('#boardStatus').hidden = !selIssues.length;

@@ -463,7 +463,10 @@ function init() {
     if (!walkMesh.visible) return;
     if (walkCanvas.width !== A.nx || walkCanvas.height !== A.ny) { walkCanvas.width = A.nx; walkCanvas.height = A.ny; }
     const g = walkCanvas.getContext('2d'), img = g.createImageData(A.nx, A.ny);
-    for (let k = 0; k < A.nx * A.ny; k++) if (A.cover[k]) { img.data[k * 4] = 140; img.data[k * 4 + 1] = 175; img.data[k * 4 + 2] = 132; img.data[k * 4 + 3] = 110; }
+    for (let k = 0; k < A.nx * A.ny; k++) {
+      if (A.cover[k]) { img.data[k * 4] = 140; img.data[k * 4 + 1] = 175; img.data[k * 4 + 2] = 132; img.data[k * 4 + 3] = 110; }
+      else if (A.narrow?.[k]) { img.data[k * 4] = 214; img.data[k * 4 + 1] = 168; img.data[k * 4 + 2] = 60; img.data[k * 4 + 3] = 140; }   // 只能側身過
+    }
     g.putImageData(img, 0, 0);
     walkTex.needsUpdate = true;
   }
