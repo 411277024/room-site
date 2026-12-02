@@ -292,7 +292,7 @@ function init() {
     if (isFlat(f) || /地毯|地墊/.test(n)) return 'rug';
     if (/床頭櫃/.test(n)) return 'nightstand';
     if (/床/.test(n)) return 'bed';
-    if (/沙發/.test(n)) return 'sofa';
+    if (/沙發|單椅|扶手椅|休閒椅/.test(n)) return 'sofa';
     if (/椅|凳/.test(n)) return 'chair';
     if (/電視櫃/.test(n)) return 'tvstand';
     if (/電視/.test(n)) return 'tv';

@@ -17,7 +17,7 @@ let nextId = 1;
 const CELL = 5;                                         // 動線檢查的格子大小（cm）
 const WALK_CLEAR = 150;                                 // 底部離地超過這個高度（約肩膀），人可以從下面走過
 const WALK_MIN = 45;                                   // 側身勉強過得去的寬度（cm）
-const isMovable = f => /椅|凳/.test(f.name) && !/沙發/.test(f.name) && Math.max(f.w, f.d) <= 75;   // 椅子可以推開，不算擋路
+const isMovable = f => /椅|凳/.test(f.name) && !/沙發|單椅|扶手|休閒椅/.test(f.name) && Math.max(f.w, f.d) <= 75;   // 椅子可以推開，不算擋路
 const walkCheck = () => $('#aisle').value !== '0';       // 走道寬選「不檢查」時，不管走不走得過去
 const personR = () => walkCheck() ? Number($('#aisle').value) / 2 : 15;    // 走道寬的一半（不檢查時只用來算可走動面積）
 

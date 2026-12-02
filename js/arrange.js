@@ -17,6 +17,7 @@ function furnKind(f) {
   if (/床頭櫃/.test(n)) return 'nightstand';
   if (/床/.test(n)) return 'bed';
   if (/沙發/.test(n)) return 'sofa';
+  if (/單椅|扶手椅|休閒椅|沙發椅/.test(n)) return 'armchair';
   if (/椅|凳/.test(n)) return 'chair';
   if (/電視櫃/.test(n)) return 'tvstand';
   if (/電視/.test(n)) return 'tv';
@@ -24,7 +25,8 @@ function furnKind(f) {
   if (/冷氣/.test(n)) return 'ac';
   if (/層板/.test(n) || (z > 0 && f.h <= 8)) return 'wallshelf';
   if (/書櫃|書架|層架|開放櫃/.test(n)) return 'bookshelf';
-  if (/茶几|邊桌/.test(n)) return 'coffee';
+  if (/邊桌|小桌/.test(n)) return 'sidetable';
+  if (/茶几/.test(n)) return 'coffee';
   if (/梳妝/.test(n)) return 'vanity';
   if (/餐桌/.test(n)) return 'table';
   if (/桌/.test(n)) return 'desk';
@@ -36,7 +38,7 @@ function furnKind(f) {
 }
 
 // 放的順序：主角先放，跟著主角的（床頭櫃、椅子、茶几）後放，地毯最後
-const KIND_ORDER = { bed: 0, wardrobe: 1, sofa: 2, bookshelf: 3, desk: 4, vanity: 4, table: 4, tvstand: 5, cabinet: 6, mirror: 7, generic: 7, lamp: 8, plant: 8, coffee: 8.6, nightstand: 9, chair: 9.4, tv: 10, wallshelf: 10, ac: 10, rug: 11 };
+const KIND_ORDER = { bed: 0, wardrobe: 1, sofa: 2, bookshelf: 3, desk: 4, vanity: 4, table: 4, tvstand: 5, cabinet: 6, mirror: 7, generic: 7, plant: 8, coffee: 8.6, nightstand: 9, chair: 9.4, armchair: 9.5, sidetable: 9.6, lamp: 9.8, tv: 10, wallshelf: 10, ac: 10, rug: 11 };
 const WALL_LOVER = new Set(['bed', 'wardrobe', 'bookshelf', 'desk', 'vanity', 'tvstand', 'cabinet', 'mirror', 'sofa', 'nightstand', 'tv', 'wallshelf', 'ac', 'lamp', 'plant']);
 
 const seeded = seed => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -140,8 +142,12 @@ function spotScore(t, kind, placed) {
       } else if (desk) {       // 書桌、梳妝台的正前方
         const fp = frontPoint(desk), d = frontDir(desk);
         pull({ x: fp.x + d.x * (Math.min(r.w, r.h) / 2 - 8), y: fp.y + d.y * (Math.min(r.w, r.h) / 2 - 8) }, 12, 6);
-      } else {                 // 客廳的單椅：放在茶几或沙發旁邊，圍成一個聊天的角落
-        const sofa = nearest(['sofa']), ct = nearest(['coffee']);
+      }
+      break;
+    }
+    case 'armchair': {
+      const sofa = nearest(['sofa']), ct = nearest(['coffee']);
+      if (sofa || ct) {        // 客廳：放在茶几或沙發旁邊，圍成一個聊天的角落
         let spots = [];
         if (ct) {                // 茶几旁邊（和沙發同一個方向的兩側）
           const cr = rectOf(ct), cc = centerOf(cr), sd = frontDir(sofa || ct);
@@ -153,6 +159,20 @@ function spotScore(t, kind, placed) {
             : [{ x: fp.x + d.x * off, y: sr.y - r.h / 2 }, { x: fp.x + d.x * off, y: sr.y + sr.h + r.h / 2 }];
         }
         if (spots.length) s += 16 - Math.min(...spots.map(q => dist(q, c))) / 6;
+      } else {                 // 臥室、書房的閱讀角：角落、靠窗、離床遠一點
+        if (touch >= 2) s += 7;
+        S.windows.forEach(w => { if (overlapArea(r, zoneOf(w, 120)) > 0) s += 4; });
+        placed.forEach(o => { if (o._kind === 'bed' && dist(centerOf(rectOf(o)), c) < 150) s -= 3; });
+      }
+      break;
+    }
+    case 'sidetable': case 'lamp': {   // 休息角落：邊桌、落地燈放在單椅兩側（沒有單椅就放沙發旁）
+      const seat = nearest(['armchair']) || nearest(['sofa']);
+      if (seat) {
+        const sr = rectOf(seat), sc = centerOf(sr), d = frontDir(seat), g = 4;
+        const spots = d.y ? [{ x: sr.x - g - r.w / 2, y: sc.y }, { x: sr.x + sr.w + g + r.w / 2, y: sc.y }]
+          : [{ x: sc.x, y: sr.y - g - r.h / 2 }, { x: sc.x, y: sr.y + sr.h + g + r.h / 2 }];
+        s += 16 - Math.min(...spots.map(q => dist(q, c))) / 5;
       }
       break;
     }
@@ -184,8 +204,11 @@ function spotScore(t, kind, placed) {
       break;
     }
     case 'rug': {            // 沙發和茶几下面；沒有的話放在房間空著的地方
-      const anchor = nearest(['coffee']) || nearest(['sofa']) || nearest(['bed']);
-      if (anchor) { const ar = rectOf(anchor), fp = frontPoint(anchor), d = frontDir(anchor); pull(anchor._kind === 'coffee' ? centerOf(ar) : { x: fp.x + d.x * 60, y: fp.y + d.y * 60 }, 10, 8); }
+      const anchor = t.name === '小地毯' ? nearest(['armchair']) : nearest(['coffee']) || nearest(['sofa']) || nearest(['bed']);
+      if (anchor) {
+        const ar = rectOf(anchor), fp = frontPoint(anchor), d = frontDir(anchor), off = anchor._kind === 'armchair' ? 25 : 60;
+        pull(anchor._kind === 'coffee' ? centerOf(ar) : { x: fp.x + d.x * off, y: fp.y + d.y * off }, anchor._kind === 'armchair' ? 14 : 10, anchor._kind === 'armchair' ? 5 : 8);
+      }
       else pull({ x: W / 2, y: L / 2 }, 6, 10);
       break;
     }
@@ -212,7 +235,8 @@ function spotScore(t, kind, placed) {
 }
 
 /* 一件家具：找最好的位置（加一點隨機，讓每次排出來不一樣） */
-function bestSpot(f, kind, placed, rand, strict = true) {
+// 所有放得下的位置，依分數由高到低
+function spotCandidates(f, kind, placed, rand, strict = true) {
   const { W, L } = S.room, cands = [];
   for (const rot of [0, 1]) {
     const w = rot ? f.d : f.w, h = rot ? f.w : f.d;
@@ -228,8 +252,12 @@ function bestSpot(f, kind, placed, rand, strict = true) {
       cands.push({ t, s: spotScore(t, kind, placed) + rand() * 1.5 });
     }
   }
-  if (!cands.length) return strict ? bestSpot(f, kind, placed, rand, false) : null;
-  cands.sort((a, b) => b.s - a.s);
+  if (!cands.length && strict) return spotCandidates(f, kind, placed, rand, false);
+  return cands.sort((a, b) => b.s - a.s);
+}
+function bestSpot(f, kind, placed, rand, strict = true) {
+  const cands = spotCandidates(f, kind, placed, rand, strict);
+  if (!cands.length) return null;
   // 從前幾名裡挑一個（前面的機率比較高）
   const k = Math.min(cands.length, 3), pickI = Math.floor(Math.pow(rand(), 2.2) * k);
   return { t: cands[pickI].t, s: cands[pickI].s };
@@ -266,17 +294,18 @@ const PACKAGES = {
 const ZH_NAME = { bed: '單人床', nightstand: '床頭櫃', wardrobe: '衣櫃', desk: '書桌', chair: '椅子', rug: '地毯', wallshelf: '牆面層板',
   sofa: '雙人沙發', coffee: '茶几', tvstand: '電視櫃', bookshelf: '書櫃', armchair: '單椅', table: '餐桌', cabinet: '收納櫃' };
 const FALLBACK = { bed: [90, 200, 45], nightstand: [40, 40, 50], wardrobe: [100, 60, 200], desk: [110, 60, 75], chair: [45, 50, 85], rug: [133, 195, 1],
-  wallshelf: [80, 25, 20], sofa: [160, 85, 80], coffee: [90, 50, 45], tvstand: [150, 40, 50], bookshelf: [80, 30, 180], armchair: [70, 75, 85], table: [105, 105, 75], cabinet: [90, 40, 90] };
+  wallshelf: [80, 25, 20], sofa: [160, 85, 80], coffee: [90, 50, 45], tvstand: [150, 40, 50], bookshelf: [80, 30, 180], armchair: [70, 75, 85], table: [105, 105, 75], cabinet: [90, 40, 90], sidetable: [40, 40, 50], lamp: [35, 35, 150], smallrug: [100, 150, 1] };
 
 function pickProduct(kind, opts) {
   const { W, L, H } = S.room, area = W * L, small = area < 110000;     // 11 m² 以下算小房間
-  let pool = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === kind && p.w <= Math.max(W, L) && p.d <= Math.min(W, L) && p.h <= H - 5);
+  const ck = kind === 'sidetable' ? 'coffee' : kind === 'smallrug' ? 'rug' : kind;     // 邊桌從茶几/邊桌類找，小地毯從地毯類找
+  let pool = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === ck && p.w <= Math.max(W, L) && p.d <= Math.min(W, L) && p.h <= H - 5);
   if (kind === 'bed') pool = pool.filter(p => opts.double ? p.w >= 140 : p.w <= 110);
   if (kind === 'chair' && opts.dining) pool = pool.filter(p => p.h <= 95);
   if (kind === 'wallshelf') pool = pool.filter(p => p.h <= H - 160);
   // 每種家具的合理範圍（寬、高），排除太小的邊桌、太大的整面收納牆
   const RANGE = { desk: [80, 160], wardrobe: [75, 160], bookshelf: [40, 120], nightstand: [35, 60], sofa: [140, 230], coffee: [60, 120],
-    tvstand: [100, 200], table: [70, 160], cabinet: [60, 160], wallshelf: [50, 120], rug: [100, 250], chair: [38, 80], armchair: [55, 95], bed: [85, 200] };
+    tvstand: [100, 200], table: [70, 160], cabinet: [60, 160], wallshelf: [50, 120], rug: [100, 250], chair: [38, 80], armchair: [55, 95], bed: [85, 200], sidetable: [30, 60], smallrug: [60, 140] };
   const [lo, hi] = RANGE[kind] || [0, 999];
   pool = pool.filter(p => p.w >= lo && p.w <= hi && !(kind === 'bookshelf' && p.h < 100) && !(kind === 'wallshelf' && p.d < 15));
   if (!pool.length) return null;
@@ -409,7 +438,8 @@ const needsOf = text => NEED_WORDS.filter(([, re]) => re.test(text)).map(([k]) =
 const NEED_ITEMS = {
   storage: [['wallshelf', '吊櫃', 160], ['wallshelf', '牆面層板', 150], ['bookshelf', '書櫃', 0], ['cabinet', '收納櫃', 0], ['nightstand', '床頭櫃', 0], ['wallshelf', '牆面層板', 150]],
   work: [['desk', '書桌', 0], ['chair', '椅子', 0], ['wallshelf', '牆面層板', 150]],
-  relax: [['armchair', '單椅', 0], ['rug', '地毯', 0]],
+  // 休息角落是一整組：單椅＋邊桌＋落地燈＋小地毯
+  relax: [['armchair', '單椅', 0], ['sidetable', '邊桌', 0], ['lamp', '落地燈', 0], ['smallrug', '小地毯', 0]],
 };
 
 function addForNeeds(needs) {
@@ -440,16 +470,20 @@ function addForNeeds(needs) {
     for (const [kind, name, z] of NEED_ITEMS[need]) {
       if (need === 'work' && kind === 'desk' && has('desk')) continue;
       if (need === 'work' && kind === 'chair' && placed.some(o => o._kind === 'chair' && o.name === '椅子')) continue;
-      if (kind === 'rug' && has('rug')) continue;
+      if ((kind === 'rug' || kind === 'smallrug') && has('rug')) continue;
       if (kind === 'armchair' && placed.some(o => o.name === '單椅')) continue;
       if (kind === 'nightstand' && placed.filter(o => o._kind === 'nightstand').length >= 2) continue;
+      if (need === 'relax' && kind !== 'armchair' && !placed.some(o => o._kind === 'armchair')) continue;
       const p = pickProduct(kind, {}), [w, d, h] = p ? [p.w, p.d, p.h] : FALLBACK[kind];
       const f = { id: id, name, w, d, h, z: z ? Math.min(z, H - h - 10) : 0, x: 0, y: 0, rot: 0, ...(p ? { pid: p.url } : {}) };
       if (!isHanging(f) && footprint([...placed, f]) > area * 0.5) continue;
-      const spot = bestSpot(f, furnKind(f), placed, rand);
-      if (!spot) continue;
-      const t = { ...spot.t, _kind: furnKind(f) };
-      if (!ok([...placed, t])) continue;
+      // 依分數從高到低試，第一個不會讓房間多出問題的位置就用它
+      let t = null;
+      for (const c of spotCandidates(f, furnKind(f), placed, rand).slice(0, 25)) {
+        const cand = { ...c.t, _kind: furnKind(f) };
+        if (ok([...placed, cand])) { t = cand; break; }
+      }
+      if (!t) continue;
       placed.push(t); added.push(name); id++;
     }
   }

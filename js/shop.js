@@ -51,13 +51,12 @@ function shopRows() {
 /* ---------- 推薦實際商品（js/catalog-data.js，IKEA 官網資料） ----------
    找同種類、尺寸最接近你排的大小的商品；符合目前風格的優先 */
 const CATALOG_KIND = { bed: ['bed'], wardrobe: ['wardrobe'], sofa: ['sofa'], bookshelf: ['bookshelf'], desk: ['desk'], vanity: ['desk'],
-  chair: ['chair', 'armchair'], nightstand: ['nightstand'], coffee: ['coffee'], tvstand: ['tvstand'], rug: ['rug'],
+  chair: ['chair'], armchair: ['armchair'], sidetable: ['coffee'], nightstand: ['nightstand'], coffee: ['coffee'], tvstand: ['tvstand'], rug: ['rug'],
   wallshelf: ['wallshelf'], mirror: ['mirror'], table: ['table'], cabinet: ['cabinet'] };
 function matchProducts(f, limit = 2) {
   if (typeof CATALOG === 'undefined') return [];
   let kinds = CATALOG_KIND[furnKind(f)] || [];
   if (furnKind(f) === 'cabinet' && isHanging(f)) kinds = ['wallshelf'];     // 吊櫃：找壁掛收納
-  if (furnKind(f) === 'chair') kinds = /單椅|扶手|沙發椅/.test(f.name) ? ['armchair'] : ['chair'];
   return CATALOG.items.filter(p => kinds.includes(p.kind)).map(p => {
     const rel = (a, b) => Math.abs(a - b) / Math.max(b, 1);
     // 正面寬和深可能和你擺的方向相反（例如地毯），兩種都試
