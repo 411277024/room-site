@@ -290,7 +290,7 @@ function init() {
   function typeOf(f) {
     const n = f.name, z = zOf(f);
     if (isFlat(f) || /地毯|地墊/.test(n)) return 'rug';
-    if (/床頭櫃/.test(n)) return 'nightstand';
+    if (/床頭櫃|抽屜櫃|文件櫃/.test(n)) return 'nightstand';
     if (/床/.test(n)) return 'bed';
     if (/沙發|單椅|扶手椅|休閒椅/.test(n)) return 'sofa';
     if (/椅|凳/.test(n)) return 'chair';

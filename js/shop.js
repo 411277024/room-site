@@ -51,7 +51,7 @@ function shopRows() {
 /* ---------- 推薦實際商品（js/catalog-data.js，IKEA 官網資料） ----------
    找同種類、尺寸最接近你排的大小的商品；符合目前風格的優先 */
 const CATALOG_KIND = { bed: ['bed'], wardrobe: ['wardrobe'], sofa: ['sofa'], bookshelf: ['bookshelf'], desk: ['desk'], vanity: ['desk'],
-  chair: ['chair'], armchair: ['armchair'], sidetable: ['coffee'], nightstand: ['nightstand'], coffee: ['coffee'], tvstand: ['tvstand'], rug: ['rug'],
+  chair: ['chair'], armchair: ['armchair'], sidetable: ['coffee'], drawer: ['nightstand', 'cabinet'], nightstand: ['nightstand'], coffee: ['coffee'], tvstand: ['tvstand'], rug: ['rug'],
   wallshelf: ['wallshelf'], mirror: ['mirror'], table: ['table'], cabinet: ['cabinet'] };
 function matchProducts(f, limit = 2) {
   if (typeof CATALOG === 'undefined') return [];
