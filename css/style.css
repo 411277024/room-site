@@ -736,3 +736,11 @@ body.modal-open { overflow: hidden; }
 .decor-opt i { width: 14px; height: 14px; border: 1px solid rgba(0,0,0,.2); display: inline-block; }
 .decor-opt[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .decor-sum { margin-top: 4px; }
+
+/* 小資省錢版、軟裝 */
+.save-box { margin: 12px 0 16px; display: grid; gap: 12px; }
+.save-plan, .save-soft { border: 1px solid var(--line, #d9d4ca); background: var(--paper, #FBFAF7); padding: 14px 18px; line-height: 1.7; font-size: 14px; }
+.save-plan { border-left: 4px solid #4f7a5a; }
+.save-title { font-weight: 700; font-size: 16px; margin: 0 0 4px; }
+.save-plan ol, .save-soft ul { margin: 6px 0 8px; padding-left: 20px; }
+.save-plan li { margin-bottom: 8px; }

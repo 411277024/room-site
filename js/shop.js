@@ -128,7 +128,7 @@ function renderShop(A = analyze()) {
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
   $('#shopStyle').textContent = `先找尺寸和你排的差不多的，再挑符合「${st.zh}」的（${ss.tip}）。換上面的風格，推薦也會跟著換。`;
   const rows = shopRows();
-  if (!rows.length) { box.innerHTML = '<tbody><tr><td class="empty">房間還是空的，放進家具後這裡會列出要買的東西。</td></tr></tbody>'; $('#shopTotal').textContent = ''; return; }
+  if (!rows.length) { box.innerHTML = '<tbody><tr><td class="empty">房間還是空的，放進家具後這裡會列出要買的東西。</td></tr></tbody>'; $('#shopTotal').textContent = ''; renderSaving([], null, 0); return; }
   const budget = +($('#budget')?.value || 0);
   const plan = budgetPicks(rows, budget);
   const total = plan.total;
@@ -183,9 +183,10 @@ function renderShop(A = analyze()) {
   const budgetLine = !priced ? '' : budget
     ? (total <= budget
       ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - total)}</span>${swapped ? `（有 ${swapped} 件換成便宜的款式，標「預算內選這個」）` : ''}`
-      : `<br><span class="bad">就算都挑便宜的，還是超過預算 ${money(total - budget)}</span>` + dropHint())
+      : `<br><span class="bad">IKEA 最便宜的款式還是超過預算 ${money(total - budget)}</span>` + (typeof BUD !== 'undefined' && BUD.length ? '，看上面的「小資省錢版」' : dropHint()))
     : (cheap < total ? `<br>填上預算，會幫你換成預算內的款式（每樣都挑最便宜的話是 ${money(cheap)}）` : '');
   const ownedLine = owned.length ? `<br><span class="dim">房東附的（不用買）：${owned.map(esc).join('、')}</span>` : '';
+  renderSaving(rows, plan, budget);      // 小資省錢版、軟裝（js/budget.js）
   $('#shopTotal').innerHTML = priced
     ? `${budget ? '照預算挑的總價' : '預估總價（每件選最推薦的）'}：<b>${money(total)}</b>${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
       + budgetLine + ownedLine
