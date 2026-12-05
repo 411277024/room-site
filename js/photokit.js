@@ -13,6 +13,7 @@ const STYLE_KIT = [
   [ // 日式無印
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼淺橡木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 淺橡木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable light oak wood-grain contact paper, keeping exactly the same shapes' },
+    { zh: '地板換色', how: '淺橡木紋的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 淺橡木紋', en: 'the whole floor covered with light natural oak peel-and-stick vinyl planks' },
     { zh: '寢具', how: '白色或米色棉麻床包組', est: [500, 1200], q: '棉麻 床包組 米白', en: 'white and beige cotton-linen bedding' },
     { zh: '窗簾', how: '淺米色亞麻感窗簾＋伸縮桿', pick: () => budPick('curtain'), en: 'light beige linen-look curtains' },
     { zh: '地毯', how: '自然色平織地毯', pick: () => catPick('rug'), en: 'a natural-colour flat-woven rug' },
@@ -24,6 +25,7 @@ const STYLE_KIT = [
   [ // 北歐風：冷白＋淺灰，霧藍／鼠尾草綠點綴，黑色細節
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼白色或淺橡木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 白色', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable white or pale oak wood-grain contact paper, keeping exactly the same shapes' },
+    { zh: '地板換色', how: '白橡木或淺灰木紋的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 白橡木', en: 'the whole floor covered with pale whitewashed oak or light grey wood peel-and-stick vinyl planks' },
     { zh: '寢具', how: '純白＋淺灰床包，加一條霧藍或鼠尾草綠的毯子', est: [600, 1300], q: '北歐 床包組 淺灰', en: 'crisp white and light grey bedding with a dusty blue throw' },
     { zh: '掛畫', how: '黑框幾何／抽象海報＋無痕掛勾', est: [200, 500], q: '北歐 黑框 掛畫', en: 'black-framed abstract graphic prints' },
     { zh: '抱枕', how: '霧藍、灰色幾何圖案抱枕', pick: () => budPick('cushion'), n: 2, en: 'dusty blue and grey geometric cushions' },
@@ -35,6 +37,7 @@ const STYLE_KIT = [
   [ // 韓系奶油
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼奶油白的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 奶油白', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable cream white contact paper, keeping exactly the same shapes' },
+    { zh: '地板換色', how: '奶油色淺木紋的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 奶油色淺木紋', en: 'the whole floor covered with creamy light wood peel-and-stick vinyl planks' },
     { zh: '寢具', how: '奶油色泡泡紗或華夫格床包', est: [600, 1300], q: '奶油色 泡泡紗 床包組', en: 'cream seersucker or waffle bedding' },
     { zh: '毯子', how: '淺米色毯子蓋床尾', pick: () => budPick('throw', p => /米/.test(p.desc)) || budPick('throw'), en: 'a light beige throw on the bed' },
     { zh: '鏡子', how: '拱形落地鏡（靠牆放，不用釘）', est: [500, 1000], q: '拱形 落地鏡', en: 'an arched full-length mirror leaning on the wall' },
@@ -46,6 +49,7 @@ const STYLE_KIT = [
   [ // 工業風
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼深色木紋或黑色的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 深色木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable dark wood-grain or matte black contact paper, keeping exactly the same shapes' },
+    { zh: '地板換色', how: '深色木紋或水泥灰的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 深色木紋', en: 'the whole floor covered with dark wood or concrete-grey peel-and-stick vinyl planks' },
     { zh: '寢具', how: '深灰色床包＋咖啡色毯子', est: [600, 1300], q: '深灰 床包組', en: 'dark grey bedding with a brown throw' },
     { zh: '燈光', how: '黑色落地燈換愛迪生燈泡', pick: () => budPick('lamp'), en: 'a black floor lamp with an exposed Edison bulb' },
     { zh: '牆面', how: '磚紋可撕壁紙，只貼床頭那面', est: [500, 900], q: '磚紋 可撕 壁紙', en: 'brick-pattern wallpaper on the wall behind the bed' },
@@ -57,6 +61,7 @@ const STYLE_KIT = [
   [ // 現代簡約：白、冷灰、炭黑，高對比
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼霧白或淺灰的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 霧白', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable matte white or light grey contact paper, keeping exactly the same shapes' },
+    { zh: '地板換色', how: '淺灰石紋或水泥灰的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 淺灰石紋', en: 'the whole floor covered with light grey stone or concrete-look peel-and-stick vinyl planks' },
     { zh: '寢具', how: '白＋炭灰素面床包（不要圖案、不要流蘇毯）', est: [500, 1200], q: '素色 床包組 炭灰', en: 'plain white and charcoal grey bedding, no throw' },
     { zh: '收納', how: '收納盒統一成灰白色，桌面、地面清空', pick: () => budPick('box'), n: 2, en: 'uniform grey and white storage boxes, clear surfaces and floor' },
     { zh: '燈光', how: '黑色細桿落地燈', pick: () => budPick('lamp'), en: 'a slim black floor lamp' },
@@ -68,6 +73,7 @@ const STYLE_KIT = [
   [ // 復古中古
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼胡桃木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 胡桃木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable walnut wood-grain contact paper, keeping exactly the same shapes' },
+    { zh: '地板換色', how: '胡桃木紋（人字拼更有味道）的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 胡桃木紋', en: 'the whole floor covered with walnut wood herringbone peel-and-stick vinyl planks' },
     { zh: '抱枕', how: '芥末黃、孔雀綠抱枕', pick: () => budPick('cushion'), n: 2, en: 'mustard yellow and teal cushions' },
     { zh: '寢具', how: '深綠或芥末黃床包', est: [600, 1300], q: '芥末黃 床包組', en: 'deep green or mustard bedding' },
     { zh: '地毯', how: '幾何圖案地毯', pick: () => catPick('rug'), en: 'a geometric-pattern rug' },
@@ -77,8 +83,15 @@ const STYLE_KIT = [
     { zh: '椅子', how: '原本的椅子加芥末黃或孔雀綠坐墊或椅套，不用換椅子', est: [200, 500], q: '椅墊 椅套 芥末黃', en: 'the existing chair kept, with a mustard yellow or teal seat cushion or slipcover' },
   ],
 ];
+// 地板貼：每坪約 NT$450–800（網路常見價格）；照片看不出房間多大，3D 那邊有量過就用，沒有就照 4 坪估
+function floorEst() {
+  const known = S.roomType && S.room.W && S.room.L;
+  const ping = known ? S.room.W * S.room.L / 33058 : 4;
+  return { ping, known, est: [r10(ping * 450), r10(ping * 800)] };
+}
 function kitItems() {
   return (STYLE_KIT[styleIdx] || STYLE_KIT[0]).map(k => {
+    if (k.floor) { const f = floorEst(); k = { ...k, est: f.est, how: `${k.how}（${f.known ? `你的房間約 ${f.ping.toFixed(1)} 坪` : '照一般雅房 4 坪估，房間大小不同請自己換算'}，每坪約 NT$450–800）` }; }
     const p = k.pick ? k.pick() : null, n = k.n || 1;
     // 估價的用中間值算預算（用最低價算太樂觀）
     return { ...k, p, n, cost: p ? p.price * n : k.est ? r10((k.est[0] + k.est[1]) / 2) : 0, est: p ? null : k.est };
