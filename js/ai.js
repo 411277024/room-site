@@ -15,13 +15,36 @@ const ROOM_TYPES = [
   { id: 'studio', zh: '套房', en: 'small rented studio room in Taiwan with its own bathroom behind a door (sleeping, working and living in one room)' },
 ];
 const STYLES = [
-  { zh: '日式無印', colors: ['#E9E1D3', '#C8B08A', '#FFFFFF'], en: 'Japanese Muji style. Palette: warm off-white, oatmeal beige and natural light wood only, no other colours. Materials: plain undyed linen and cotton, rattan, paper lamp shade. Signature: completely plain solid-colour textiles with no patterns, low and sparse decor, uniform storage boxes, everything tidy and almost empty, soft diffused daylight. Avoid: patterns, plants in large numbers, black accents, posters, knitted chunky throws' },
-  { zh: '北歐風',   colors: ['#F2F2EF', '#D9C3A0', '#7C9A7E'], en: 'Scandinavian style. Palette: crisp cool white walls and bedding, light grey, with muted dusty blue and sage green accents and small matte black details. Materials: wool, chunky knit, pale oak. Signature: black-framed graphic or abstract prints, geometric-patterned cushions, a light grey or white-and-grey patterned rug, one big leafy plant, a white or black metal floor lamp, bright airy daylight, hygge cosiness. Avoid: warm beige-and-brown overall tone (keep it cool, bright and white), rattan' },
-  { zh: '韓系奶油', colors: ['#F3E7D3', '#E8D3B5', '#FFF8EC'], en: 'Korean cream aesthetic. Palette: ivory, cream, butter and milk-tea beige, everything soft and pastel. Materials: boucle, seersucker and waffle textures, frilled or rounded edges. Signature: arched full-length mirror, wavy or rounded shapes, warm fairy lights, mushroom or pleated lamp, cute small decor, dreamy soft warm glow. Avoid: dark colours, black metal, wood-heavy look' },
+  { zh: '日式無印', colors: ['#EFE8DC', '#C49A6C', '#9C948A'], en: 'Japanese Muji style. Palette: warm off-white, oatmeal beige and natural light wood only, no other colours. Materials: plain undyed linen and cotton, rattan, paper lamp shade. Signature: completely plain solid-colour textiles with no patterns, low and sparse decor, uniform storage boxes, everything tidy and almost empty, soft diffused daylight. Avoid: patterns, plants in large numbers, black accents, posters, knitted chunky throws' },
+  { zh: '北歐風',   colors: ['#F7F8F8', '#9FB3C4', '#2B2B2B'], en: 'Scandinavian style. Palette: crisp cool white walls and bedding, light grey, with muted dusty blue and sage green accents and small matte black details. Materials: wool, chunky knit, pale oak. Signature: black-framed graphic or abstract prints, geometric-patterned cushions, a light grey or white-and-grey patterned rug, one big leafy plant, a white or black metal floor lamp, bright airy daylight, hygge cosiness. Avoid: warm beige-and-brown overall tone (keep it cool, bright and white), rattan' },
+  { zh: '韓系奶油', colors: ['#FFF6E8', '#F0DCC0', '#E6C3A3'], en: 'Korean cream aesthetic. Palette: ivory, cream, butter and milk-tea beige, everything soft and pastel. Materials: boucle, seersucker and waffle textures, frilled or rounded edges. Signature: arched full-length mirror, wavy or rounded shapes, warm fairy lights, mushroom or pleated lamp, cute small decor, dreamy soft warm glow. Avoid: dark colours, black metal, wood-heavy look' },
   { zh: '工業風',   colors: ['#3B3B3B', '#8A5A3C', '#A6A6A6'], en: 'industrial loft style. Palette: charcoal, black, rust brown, cognac leather and concrete grey. Materials: black metal, raw dark wood, brick, concrete, leather. Signature: brick or concrete-look accent wall, black metal shelving, Edison bulb lighting, dark bedding, moody low warm light. Avoid: pastel or cream tones, white bright look' },
-  { zh: '現代簡約', colors: ['#E6E7E8', '#9EA3A8', '#2F3337'], en: 'modern minimalist style. Palette: pure white, cool light grey, charcoal and black only, high contrast, no wood tones visible on textiles. Materials: matte surfaces, smooth cotton, metal. Signature: plain grey and white bedding, slim black floor lamp, light grey curtains, one large black-and-white framed print, sleek straight lines, nearly empty surfaces, cool neutral light. Avoid: plants clutter, knitted or fringed throws, warm beige, rattan, natural textures' },
+  { zh: '現代簡約', colors: ['#FFFFFF', '#A9AEB3', '#1E2124'], en: 'modern minimalist style. Palette: pure white, cool light grey, charcoal and black only, high contrast, no wood tones visible on textiles. Materials: matte surfaces, smooth cotton, metal. Signature: plain grey and white bedding, slim black floor lamp, light grey curtains, one large black-and-white framed print, sleek straight lines, nearly empty surfaces, cool neutral light. Avoid: plants clutter, knitted or fringed throws, warm beige, rattan, natural textures' },
   { zh: '復古中古', colors: ['#7A4B2A', '#D9A441', '#2F6F6A'], en: 'mid-century modern style. Palette: walnut brown, mustard yellow, teal and burnt orange. Materials: walnut wood, velvet, brass. Signature: globe or mushroom table lamp, bold geometric-pattern rug, mustard and teal cushions and bedding, vintage posters, rich warm colourful mood. Avoid: all-white or all-beige look' },
 ];
+// 商品跟風格有多合（-1～1）：依商品名稱裡的顏色／材質，各風格加減分，讓不同風格挑出不一樣的家具
+// 0 日式無印、1 北歐風、2 韓系奶油、3 工業風、4 現代簡約、5 復古中古
+const STYLE_FIT_RULES = [
+  [/橡木|橡膠木|樺木|松木|竹|實木|天然|原木|梣木|山毛櫸|白楊/, [1, .7, .1, -.3, -.5, -.2]],
+  [/染色橡木|深色|黑棕/, [-.6, -.5, -.4, .4, -.2, .5]],
+  [/染白|白色.*木|木.*白色/, [.2, .5, -.1, -.5, -.2, -.5]],   // 白＋淺木：北歐招牌
+  [/白/, [.4, .7, .5, -.8, .8, -.6]],
+  [/米色|奶油|米白|淺米|乳白|象牙|灰米/, [.6, -.3, 1, -1, -.4, -.3]],
+  [/黑|碳|鐵|金屬|鋼/, [-1, .1, -1, 1, .6, -.2]],
+  [/灰/, [-.3, .5, -.4, .3, 1, -.5]],
+  [/胡桃|柚木|深棕|棕色|褐色|咖啡/, [-.4, -.6, -.6, .6, -.6, 1]],
+  [/黃|芥末|橘|土耳其藍|藍|綠|紅/, [-1, .1, -.6, -.3, -1, .9]],
+  [/粉/, [-.5, -.2, .8, -1, -.8, .2]],
+  [/黃金|黃銅|銅/, [-.5, -.3, .2, .3, -.4, .8]],
+  [/籐|藤/, [.7, -.5, .3, -.5, -.8, .4]],
+  [/玻璃|鏡面/, [-.3, 0, 0, .3, .5, 0]],
+];
+function styleFit(p, i = styleIdx) {
+  let v = 0;
+  for (const [re, w] of STYLE_FIT_RULES) if (re.test(p.desc || '')) v += w[i];
+  return Math.max(-1, Math.min(1, v));
+}
+const styleOkFor = (p, i = styleIdx) => styleFit(p, i) >= .5;
 let modeId = 'style', roomTypeId = 'yafang', styleIdx = 0;
 let photoFile = null, photo = null;   // photo = { blob, b64, w, h }
 let PHOTO_REF = null;                  // 從照片讀出來的 { wall, floor, bright, warm }，效果圖用
@@ -387,7 +410,7 @@ async function mockImage(base) {
   const img = await createImageBitmap(base.blob), c = document.createElement('canvas');
   c.width = base.w; c.height = base.h;
   const g = c.getContext('2d');
-  const filters = ['sepia(.25) brightness(1.1) saturate(.8)', 'brightness(1.12) saturate(.7) contrast(.95)', 'sepia(.4) brightness(1.08)', 'grayscale(.5) contrast(1.2) brightness(.9)', 'grayscale(.8) brightness(1.1)', 'sepia(.6) saturate(1.3) hue-rotate(-10deg)'];
+  const filters = ['sepia(.3) brightness(1.08) saturate(.75)', 'brightness(1.18) saturate(.55) contrast(1.05) hue-rotate(-12deg)', 'sepia(.35) brightness(1.15) contrast(.88) saturate(1.1)', 'grayscale(.45) contrast(1.3) brightness(.82) sepia(.25)', 'grayscale(.9) contrast(1.15) brightness(1.08)', 'sepia(.55) saturate(1.6) contrast(1.1) hue-rotate(-12deg)'];
   g.filter = filters[styleIdx]; g.drawImage(img, 0, 0);
   const src = c.toDataURL('image/jpeg', .85);
   return { image: src, up: base.blob.size, down: src.length * .75, openaiMs: null };

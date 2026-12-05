@@ -75,7 +75,7 @@ function matchProducts(f, limit = 2) {
     const swap = rel(p.d, f.w) + rel(p.w, f.d) < rel(p.w, f.w) + rel(p.d, f.d);
     const pw = swap ? p.d : p.w, pd = swap ? p.w : p.d;
     const bigger = Math.max(pw - f.w, pd - f.d);
-    const styleOk = p.styles.includes(styleIdx);
+    const fit = styleFit(p), styleOk = fit >= .5;
     // 「幫我挑家具」挑的那件商品（尺寸沒被改過）排第一個
     // 換了風格之後，原本挑的那件不符合新風格就不再固定排第一
     const chosen = f.pid === p.url && pw === f.w && pd === f.d && styleOk;
@@ -83,7 +83,7 @@ function matchProducts(f, limit = 2) {
     const fits = bigger <= 5 && diff < 0.8;
     // 尺寸「相近」：各邊差不多在 2 成以內（真實床框通常比床墊大一點，這種也算）
     const near = diff < 0.4;
-    return { p, pw, pd, bigger, styleOk, fits, near, chosen, score: diff + (bigger > 5 ? 0.3 : 0) };
+    return { p, pw, pd, bigger, styleOk, fits, near, chosen, score: diff + (bigger > 5 ? 0.3 : 0) - 0.3 * fit };
   }).sort((a, b) =>
     (b.chosen - a.chosen) ||                                   // 1. 挑家具時選的那件
     ((b.styleOk && b.fits) - (a.styleOk && a.fits)) ||         // 2. 風格對、尺寸放得下

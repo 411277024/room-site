@@ -119,7 +119,7 @@ function altsFor(f) {
   if (kind === 'bed') pool = pool.filter(p => Math.abs(p.w - f.w) <= 30);          // 單人床還是單人床
   if (kind === 'drawer') pool = pool.filter(p => /抽屜/.test(p.desc));
   if (kind === 'bookshelf') pool = pool.filter(p => p.h >= 100);
-  const st = pool.filter(p => p.styles.includes(styleIdx));
+  const st = pool.filter(p => styleOkFor(p));
   if (st.length >= 2) pool = st;                                                // 符合風格的優先
   pool.sort((a, b) => a.w * a.d - b.w * b.d);
   const picks = pool.length <= 3 ? pool : [pool[0], pool[Math.floor(pool.length / 2)], pool[pool.length - 1]];
@@ -426,7 +426,7 @@ function pickProduct(kind, opts) {
   // 以一般常見尺寸為目標（小房間縮小一點），找最接近的；符合風格的優先；差不多時挑便宜的
   const [tw, td] = FALLBACK[kind], k = small ? 0.9 : 1.05;
   const rel = (a, b) => Math.abs(a - b) / b;
-  const score = p => rel(p.w, tw * k) + rel(p.d, td * k) - (p.styles.includes(styleIdx) ? 0.6 : 0) + p.price / 25000;   // 小資：便宜的優先
+  const score = p => rel(p.w, tw * k) + rel(p.d, td * k) - 0.8 * styleFit(p) + p.price / 25000;   // 小資：便宜的優先
   return pool.slice().sort((a, b) => score(a) - score(b))[0];
 }
 
@@ -711,7 +711,7 @@ function addForNeeds(text) {
   if (needs.includes('storage')) {
     placed.filter(o => o._kind === 'bed' && !o.owned).forEach(bed => {      // 房東附的床不能換
       const pool = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === 'bed' && /抽屜|收納/.test(p.desc));
-      const cand = pool.map(p => ({ p, d: Math.abs(p.w - bed.w) + Math.abs(p.d - bed.d) - (p.styles.includes(styleIdx) ? 15 : 0) })).sort((a, b) => a.d - b.d)[0];
+      const cand = pool.map(p => ({ p, d: Math.abs(p.w - bed.w) + Math.abs(p.d - bed.d) - 20 * styleFit(p) })).sort((a, b) => a.d - b.d)[0];
       if (!cand || Math.abs(cand.p.w - bed.w) > 40) return;
       const old = { w: bed.w, d: bed.d, x: bed.x, y: bed.y, pid: bed.pid };   // 換不進去要整個還原（包含位置）
       bed.w = cand.p.w; bed.d = cand.p.d; bed.pid = cand.p.url;
