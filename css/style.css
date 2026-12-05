@@ -726,3 +726,13 @@ body.modal-open { overflow: hidden; }
 .photo-use .sw { display: inline-block; width: 14px; height: 14px; border: 1px solid rgba(0,0,0,.2); vertical-align: -2px; margin-right: 6px; }
 .photo-use .sw.sun { background: radial-gradient(circle, #F5C86A 40%, #F9E7B8 70%); border-radius: 50%; }
 .photo-use .link-btn { margin-left: 12px; }
+
+/* 額外要求：看懂的項目和選項 */
+.decor-box { border: 1px solid var(--line, #d9d4ca); background: var(--paper, #FBFAF7); padding: 12px 14px; margin: 8px 0 4px; font-size: 14px; line-height: 1.6; }
+.decor-box p { margin: 0 0 6px; }
+.decor-row { padding: 6px 0 8px; border-bottom: 1px dashed var(--line, #d9d4ca); margin-bottom: 8px; }
+.decor-opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.decor-opt { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line, #d9d4ca); background: #fff; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.decor-opt i { width: 14px; height: 14px; border: 1px solid rgba(0,0,0,.2); display: inline-block; }
+.decor-opt[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.decor-sum { margin-top: 4px; }

@@ -104,7 +104,8 @@ function init() {
     themeIdx = i;
     for (const k in t) if (MAT[k]) MAT[k].color.set(t[k]);
     floorMat.color.set(t.floor);
-    if (roomColors) { MAT.wall.color.set(roomColors.wall); floorMat.color.set(roomColors.floor); }   // 照片的牆面、地板
+    if (roomColors?.wall) MAT.wall.color.set(roomColors.wall);       // 照片或額外要求選的牆面、地板
+    if (roomColors?.floor) floorMat.color.set(roomColors.floor);
     dirty = true;
   }
   // 用真實房間照片的牆面、地板顏色（null = 回到風格的顏色）

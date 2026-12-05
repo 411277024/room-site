@@ -238,8 +238,69 @@ function colorName(h) {
 // 照片的牆面、地板顏色套到 3D（可以關掉），並說明這張照片具體會被拿來做什麼
 function applyPhotoTo3D() {
   const on = modeId === 'plan' && PHOTO_REF && $('#photoTo3D')?.checked !== false;
-  window.Room3D?.setRoomColors?.(on ? { wall: PHOTO_REF.wall, floor: PHOTO_REF.floor } : null);
+  const dw = modeId === 'plan' && DECOR_SEL.wall?.hex, df = modeId === 'plan' && DECOR_SEL.floor?.hex;
+  const c = { wall: dw || (on && PHOTO_REF.wall) || null, floor: df || (on && PHOTO_REF.floor) || null };
+  window.Room3D?.setRoomColors?.(c.wall || c.floor ? c : null);
   renderPhotoUse();
+}
+/* ---------- 額外要求：看懂要改什麼，給具體的選項，說清楚會變什麼 ----------
+   租屋族不能拆地板、不能油漆，所以每一項都附上租屋做得到的方法 */
+const DECOR = [
+  { id: 'floor', re: /地板|地面|磁磚|木地板/, zh: '地板', to3D: true,
+    how: '租屋不能拆原本的地板：用免膠拼接地板、可撕的 PVC 地板貼，或鋪大地毯蓋住',
+    opts: [['淺橡木', '#D9BE94', 'light oak wood-look click-lock vinyl plank flooring'], ['胡桃木', '#7A5236', 'dark walnut wood-look vinyl plank flooring'],
+      ['人字拼', '#C9A57A', 'herringbone wood-look vinyl flooring'], ['水泥灰', '#A8A6A1', 'grey concrete-look vinyl flooring'], ['白大理石', '#E6E3DE', 'white marble-look vinyl floor tiles']] },
+  { id: 'wall', re: /牆|壁紙|油漆|漆/, zh: '牆面', to3D: true,
+    how: '租屋多半不能油漆：用可撕除的壁紙、壁貼，或掛一大片掛布',
+    opts: [['奶油白', '#F3EADB', 'warm cream white walls (peel-and-stick wallpaper)'], ['淺灰', '#D9D9D6', 'light grey walls'],
+      ['鼠尾草綠', '#B7C2A8', 'sage green walls'], ['霧藍', '#B9C6D1', 'dusty blue walls'], ['奶茶色', '#D8C3A8', 'milk-tea beige walls']] },
+  { id: 'light', re: /燈|光線|光|太暗|太亮/, zh: '燈光',
+    how: '不用動天花板的燈：加落地燈、檯燈或 LED 燈條（用黏的，不用釘）',
+    opts: [['暖黃光', '#F5C86A', 'warm 2700K lighting from a floor lamp and a table lamp'], ['自然白光', '#F4F4EE', 'bright neutral white daylight-like lighting'],
+      ['間接燈條', '#F2D9A0', 'soft hidden LED strip lighting behind the furniture']] },
+  { id: 'curtain', re: /窗簾|窗/, zh: '窗簾',
+    how: '用伸縮桿或免釘窗簾軌就不用打牆',
+    opts: [['亞麻米白', '#E8DFCE', 'light linen curtains in off-white'], ['遮光深灰', '#5A5C5E', 'dark grey blackout curtains'], ['木百葉', '#C9A77A', 'wooden venetian blinds']] },
+  { id: 'bedding', re: /床單|寢具|被子|床包|枕頭/, zh: '寢具',
+    how: '最便宜、效果最明顯的換法',
+    opts: [['白色棉麻', '#F4F1EA', 'white cotton-linen bedding'], ['灰綠', '#9AA895', 'sage green bedding'], ['格紋', '#C8B08A', 'beige checked bedding']] },
+  { id: 'plant', re: /植物|綠意|盆栽/, zh: '植物',
+    how: '放窗邊或角落，不用釘牆',
+    opts: [['幾盆小植物', '#7C9A7E', 'a few small potted plants on the desk and windowsill'], ['一盆大型盆栽', '#55695E', 'one large floor plant such as a monstera in a corner']] },
+  { id: 'rug', re: /地毯/, zh: '地毯',
+    how: '最簡單蓋住醜地板的方法',
+    opts: [['米白長毛', '#EDE6D8', 'a cream shaggy rug'], ['灰色短毛', '#A6A6A6', 'a grey low-pile rug'], ['幾何圖案', '#B5653A', 'a rug with a geometric pattern']] },
+];
+let DECOR_SEL = {};     // { floor: { zh, hex, en } }
+const decorHits = text => DECOR.filter(d => d.re.test(text));
+function renderDecor() {
+  const box = $('#decorBox'), text = $('#extra').value.trim(), hits = decorHits(text);
+  Object.keys(DECOR_SEL).forEach(k => { if (!hits.some(d => d.id === k)) delete DECOR_SEL[k]; });   // 字刪掉了，選項也拿掉
+  if (!text) { box.hidden = true; applyPhotoTo3D(); return; }
+  box.hidden = false;
+  const rows = hits.map(d => {
+    const sel = DECOR_SEL[d.id];
+    return `<div class="decor-row">
+      <p><b>${d.zh}</b>：選一個${d.to3D && modeId === 'plan' ? '（3D 會跟著換）' : ''}</p>
+      <div class="decor-opts">${d.opts.map(([zh, hex]) => `<button class="decor-opt" data-d="${d.id}" data-zh="${zh}" aria-pressed="${sel?.zh === zh}"><i style="background:${hex}"></i>${zh}</button>`).join('')}</div>
+      <p class="dim">租屋怎麼做：${d.how}</p>
+    </div>`;
+  }).join('');
+  const chosen = hits.filter(d => DECOR_SEL[d.id]);
+  const summary = chosen.length
+    ? `<p class="decor-sum"><b>會改變的地方：</b>${chosen.map(d => `${d.zh} → <b>${DECOR_SEL[d.id].zh}</b>${d.to3D && modeId === 'plan' ? '（3D 已換）' : ''}`).join('、')}。生成時會明確告訴 AI 這幾項，其他照你選的風格。</p>`
+    : hits.length ? '<p class="decor-sum dim">選好之後，這裡會列出具體改了什麼。</p>' : '';
+  box.innerHTML = (hits.length ? '<p class="pu-title">我看懂的要求</p>' + rows : '')
+    + summary
+    + (!hits.length ? `<p class="dim">這句沒有對應的選項，會原文交給 AI 參考（不一定做得到）。可以試試寫「換地板」「牆面」「燈光」「窗簾」「寢具」「植物」「地毯」。</p>` : '');
+  applyPhotoTo3D();
+}
+// 給 AI 的明確指示
+function decorPrompt() {
+  const chosen = DECOR.filter(d => DECOR_SEL[d.id]);
+  if (!chosen.length) return '';
+  return 'The user chose these specific changes, apply them exactly (they override the photo and the style defaults): '
+    + chosen.map(d => `${d.id}: ${DECOR_SEL[d.id].en}`).join('; ') + '.';
 }
 function renderPhotoUse() {
   const box = $('#photoUse');
@@ -356,7 +417,7 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
       hasAngleRef ? 'The last image is an earlier rendering of this same room seen from a different corner. Keep exactly the same furniture designs, materials, colours, rug, plants and decor as in that rendering, so both views clearly show the same room; only the camera position changes, following the block model.' : '',
       realism, describeLayoutForAI(has3D() ? Room3D.viewInfo() : null)],
   }[modeId];
-  return [...p, userReq].filter(Boolean).join(' ');
+  return [...p, decorPrompt(), userReq].filter(Boolean).join(' ');
 }
 
 /* ---------- 產生改造圖 ---------- */
@@ -387,6 +448,8 @@ async function generateImage() {
     renderCompare();
     const parts = [`${m.name}・${st.zh}：總共等了 ${(ms / 1000).toFixed(1)} 秒`];
     if (r.openaiMs != null) parts.push(`其中 OpenAI 處理 ${(r.openaiMs / 1000).toFixed(1)} 秒`);
+    const changed = DECOR.filter(d => DECOR_SEL[d.id]).map(d => `${d.zh}換成${DECOR_SEL[d.id].zh}`);
+    if (changed.length) parts.push(`這次照你的要求改了：${changed.join('、')}`);
     parts.push(`上傳 ${kb(r.up)} KB、下載 ${kb(r.down)} KB。拖曳中間的把手比較前後。`);
     $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? '這是氛圍參考圖：AI 會自由發揮家具的樣子和位置，只用來看整體配色和感覺。實際怎麼擺請看「規劃擺放」的 3D，要買什麼看下面的實際商品。' : '');
     if (key) { RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: $('#afterCap').textContent, pose: has3D() ? Room3D.getPose() : null }); renderShots(); }
@@ -459,8 +522,21 @@ function bindAI() {
   $('#provider').onchange = () => onProvider(false);
   $('#genImg').onclick = generateImage;
   // 額外要求裡有「收納、工作區、休息」這類會改到擺放的需求：提示到規劃擺放真的加
-  const checkExtra = () => { $('#extraHint').hidden = !(modeId === 'plan' && typeof needsOf === 'function' && needsOf($('#extra').value).length); };
+  // 地板、牆面、燈光這類裝飾已經有選項了，拿掉這些字再看還有沒有要動家具的需求
+  const checkExtra = () => {
+    const rest = DECOR.reduce((t, d) => t.replace(new RegExp(d.re.source, 'g'), ''), $('#extra').value);
+    $('#extraHint').hidden = !(modeId === 'plan' && typeof needsOf === 'function' && needsOf(rest).length);
+  };
   $('#extra').addEventListener('input', checkExtra);
+  $('#extra').addEventListener('input', renderDecor);
+  $('#decorBox').addEventListener('click', e => {
+    const b = e.target.closest('.decor-opt'); if (!b) return;
+    const d = DECOR.find(x => x.id === b.dataset.d), o = d.opts.find(x => x[0] === b.dataset.zh);
+    DECOR_SEL[d.id] = DECOR_SEL[d.id]?.zh === o[0] ? undefined : { zh: o[0], hex: d.to3D ? o[1] : null, en: o[2] };
+    if (!DECOR_SEL[d.id]) delete DECOR_SEL[d.id];
+    renderDecor();
+    if (modeId === 'plan' && d.to3D) updateModeUI();    // 重拍 3D
+  });
   $('#modes').addEventListener('click', () => setTimeout(checkExtra));
   $('#extraToPlan').onclick = () => {
     const text = $('#extra').value.trim();
