@@ -691,3 +691,19 @@ body.modal-open { overflow: hidden; }
 .brand { font-size: 19px; }
 .brand-word { white-space: nowrap; }
 .brand-word small { white-space: normal; letter-spacing: .14em; font-size: 8.5px; }
+
+/* ---------- 租屋族：房東附的家具、預算 ---------- */
+.room-cards { grid-template-columns: repeat(2, 1fr); }
+.picker-label { margin: 20px 0 8px; font-weight: 700; font-size: 14px; }
+.picker-label span { font-weight: 400; color: var(--ink-soft); font-size: 12px; margin-left: 8px; }
+.landlord .chip { cursor: pointer; gap: 6px; align-items: center; }
+.landlord .chip input { width: auto; accent-color: var(--ink); }
+.landlord .chip:has(input:checked) { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.modal-card .check { display: flex; margin-top: 10px; }
+.owned-tag { font-family: var(--font-body); font-size: 11px; color: var(--accent); border: 1px solid var(--accent); padding: 0 5px; margin-left: 8px; vertical-align: 2px; }
+.owned-check { margin-top: 6px; }
+.budget { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-soft); }
+.budget input { width: 130px; padding: 5px 8px; }
+.shop-head { align-items: center; }
+.shop-head > .budget { margin-left: auto; }
+.ok-line { color: #4f7a5a; font-weight: 700; }

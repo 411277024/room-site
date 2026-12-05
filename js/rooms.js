@@ -1,32 +1,42 @@
 /* =========================================================
-   房間主題：一進「規劃擺放」先選要設計哪種房間（臥室、套房、客廳…）
-   - 房間一開始是空的，不會預設放一張床
-   - 「加入家具」把這類房間常用的排前面
-   - 「幫我挑家具」、換風格頁的房間類型都跟著這個主題
+   房間主題（給小資租屋族）：一進「規劃擺放」先選雅房或套房
+   - 雅房：共用衛浴，房間小；套房：有自己的衛浴（多一扇浴室門）
+   - 房東附了哪些家具：先放進房間、標成「房東附的」，不列入購物清單，「幫我挑家具」只補缺的
+   - 房東不給釘牆：吊櫃、層板、壁掛電視會提醒，收納改推落地的
    ========================================================= */
 const ROOM_INFO = {
-  bedroom: { size: [350, 300], desc: '睡覺、收納為主', common: ['單人床', '雙人床', '床頭櫃', '衣櫃', '書桌', '椅子', '穿衣鏡', '地毯', '吊櫃', '冷氣'] },
-  studio:  { size: [420, 350], desc: '睡覺、工作、生活都在同一間', common: ['單人床', '雙人床', '衣櫃', '書桌', '椅子', '單人沙發', '電視櫃', '壁掛電視', '床頭櫃', '冷氣'] },
-  living:  { size: [420, 360], desc: '沙發、電視、聊天', common: ['雙人沙發', '單人沙發', '茶几', '電視櫃', '壁掛電視', '書櫃', '收納櫃', '地毯', '冷氣'] },
-  study:   { size: [300, 280], desc: '書桌、書櫃、專心工作', common: ['書桌', '椅子', '書櫃', '牆面層板', '吊櫃', '單人沙發', '地毯'] },
-  kids:    { size: [320, 300], desc: '床、書桌、玩具收納', common: ['單人床', '書桌', '椅子', '書櫃', '衣櫃', '收納櫃', '地毯', '床頭櫃'] },
-  dining:  { size: [360, 300], desc: '餐桌、餐椅、餐櫃', common: ['餐桌', '椅子', '收納櫃', '電視櫃', '地毯'] },
+  yafang: { size: [270, 300], desc: '共用衛浴、房間小，床＋衣櫃＋書桌就差不多滿了',
+    common: ['單人床', '衣櫃', '書桌', '椅子', '床頭櫃', '抽屜櫃', '收納櫃', '書櫃', '穿衣鏡', '地毯'] },
+  studio: { size: [330, 380], desc: '有自己的衛浴（多一扇浴室門），可以多一點生活空間',
+    common: ['單人床', '雙人床', '衣櫃', '書桌', '椅子', '床頭櫃', '單人沙發', '電視櫃', '書櫃', '收納櫃', '地毯'] },
 };
+// 房東常附的家具：[代號, 名稱, 寬, 深, 高, 離地]
+const LANDLORD_ITEMS = {
+  bed: room => room === 'studio' ? ['單人床', 105, 188, 45, 0] : ['單人床', 90, 188, 45, 0],
+  wardrobe: () => ['衣櫃', 90, 60, 200, 0],
+  desk: () => ['書桌', 100, 50, 75, 0],
+  chair: () => ['椅子', 45, 50, 85, 0],
+  ac: () => ['冷氣', 80, 25, 30, 215],
+};
+const LANDLORD_KIND = { bed: 'bed', wardrobe: 'wardrobe', desk: 'desk', chair: 'chair', ac: 'ac' };
 const roomName = id => ROOM_TYPES.find(t => t.id === id)?.zh || '房間';
 let pickerSel = null;
 
 function openRoomPicker() {
-  pickerSel = S.roomType || 'bedroom';
+  pickerSel = S.roomType || 'yafang';
   $('#roomCards').innerHTML = ROOM_TYPES.map((t, i) => `
     <button class="room-card" role="radio" aria-checked="${t.id === pickerSel}" data-room="${t.id}">
       <span class="room-no">${String(i + 1).padStart(2, '0')}</span>
       <b>${t.zh}</b>
       <span>${ROOM_INFO[t.id].desc}</span>
-      <small>預設 ${ROOM_INFO[t.id].size.join(' × ')} cm</small>
+      <small>預設 ${ROOM_INFO[t.id].size.join(' × ')} cm（約 ${(ROOM_INFO[t.id].size[0] * ROOM_INFO[t.id].size[1] / 33058).toFixed(1)} 坪）</small>
     </button>`).join('');
   fillPickerSize(!S.roomType);
   $('#pickerClearWrap').hidden = !S.furn.length;
   $('#pickerClear').checked = false;
+  $('#pickerNoDrill').checked = S.noDrill;
+  // 房東附的家具：第一次預設勾常見的；之後換類型時不預設（避免重複放）
+  $$('#landlordChips input').forEach(c => { c.checked = !S.roomType; });
   $('#pickerSkip').hidden = !!S.roomType;
   $('#pickerClose').hidden = !S.roomType;
   $('#roomPicker').hidden = false;
@@ -41,25 +51,43 @@ function closeRoomPicker() {
   $('#roomPicker').hidden = true;
   document.body.classList.remove('modal-open');
 }
+
 function startRoom(type) {
   const first = !S.roomType;
   S.roomType = type;
+  S.noDrill = $('#pickerNoDrill').checked;
+  $('#noDrill').checked = S.noDrill;
   S.room.W = Math.max(100, +$('#pickerW').value || ROOM_INFO[type].size[0]);
   S.room.L = Math.max(100, +$('#pickerL').value || ROOM_INFO[type].size[1]);
   S.room.H = Math.max(180, +$('#pickerH').value || 260);
   $('#roomW').value = S.room.W; $('#roomL').value = S.room.L; $('#roomH').value = S.room.H;
-  if ($('#pickerClear').checked) { S.furn = []; S.selected = null; }
+  if ($('#pickerClear').checked) { S.furn = S.furn.filter(f => f.fixed); S.selected = null; }
+  // 套房多一扇浴室門；雅房沒有
+  S.doors = S.doors.filter(d => !d.bath);
+  if (type === 'studio') S.doors.push({ wall: 'right', pos: 30, width: 70, dh: 200, bath: true });
+  renderOpenings();
+  // 房東附的家具：先放進房間（已經有同一種就不重複放）
+  const added = [];
+  $$('#landlordChips input:checked').forEach(c => {
+    const [name, w, d, h, z] = LANDLORD_ITEMS[c.value](type);
+    if (S.furn.some(f => furnKind(f) === LANDLORD_KIND[c.value])) return;
+    const f = addFurniture(name, w, d, h, z);
+    if (f) { f.owned = true; added.push(name); }
+  });
+  S.selected = null;
   // 換風格頁的「這是什麼房間」也跟著選
   roomTypeId = type; renderRoomTypes();
   renderPresets(); updateRoomBadge();
   closeRoomPicker();
   refresh();
-  toast(first ? `開始設計${roomName(type)}：可以點「幫我挑家具＋排好」，或從右邊把家具拖進房間` : `已換成${roomName(type)}`);
+  toast(first
+    ? `開始設計${roomName(type)}${added.length ? `：房東附的 ${added.join('、')} 已經放進去了` : ''}。接著可以按「幫我挑家具＋排好」補齊缺的`
+    : `已換成${roomName(type)}`);
 }
 function updateRoomBadge() {
   const t = S.roomType;
-  $('#roomBadgeText').textContent = t ? `${roomName(t)}・${S.room.W} × ${S.room.L} cm` : '還沒選房間類型';
-  $('#pickRoomName').textContent = t ? roomName(t) : '臥室';
+  $('#roomBadgeText').textContent = t ? `${roomName(t)}・${S.room.W} × ${S.room.L} cm（約 ${(S.room.W * S.room.L / 33058).toFixed(1)} 坪）` : '還沒選房間類型';
+  $('#pickRoomName').textContent = t ? roomName(t) : '雅房';
 }
 
 function bindRooms() {
@@ -70,10 +98,11 @@ function bindRooms() {
     if (!S.roomType) fillPickerSize(true);
   };
   $('#pickerStart').onclick = () => startRoom(pickerSel);
-  $('#pickerSkip').onclick = () => { pickerSel = 'bedroom'; fillPickerSize(true); startRoom('bedroom'); };
+  $('#pickerSkip').onclick = () => { pickerSel = 'yafang'; fillPickerSize(true); startRoom('yafang'); };
   $('#pickerClose').onclick = closeRoomPicker;
   $('#changeRoom').onclick = openRoomPicker;
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#roomPicker').hidden && S.roomType) closeRoomPicker(); });
   // 房間尺寸改了，標題上的尺寸也要跟著變
   ['#roomW', '#roomL'].forEach(s => $(s).addEventListener('change', updateRoomBadge));
+  $('#noDrill').onchange = e => { S.noDrill = e.target.checked; refresh(); };
 }

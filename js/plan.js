@@ -9,7 +9,8 @@ const S = {
   doors:   [{ wall: 'bottom', pos: 20,  width: 80,  dh: 210 }],        // dh：門高
   windows: [{ wall: 'top',    pos: 120, width: 120, sill: 90, wh: 120, door: false }], // sill：窗台離地高度，wh：窗戶高度，door：可以進出（通往陽台）
   furn: [],          // { id, name, w, d, h, z, x, y, rot }，z = 離地高度
-  roomType: null,    // 房間主題：bedroom、studio、living…（一進規劃擺放先選）
+  roomType: null,    // 房間主題：yafang（雅房）、studio（套房）（一進規劃擺放先選）
+  noDrill: true,     // 房東不給釘牆（租屋預設）
   selected: null,
   hover: null,
 };
@@ -178,6 +179,11 @@ function analyze(list = S.furn) {
   // 家具佔地：不算柱子、缺角；分母也扣掉它們佔掉的面積
   const used = list.filter(f => blocksWalk(f) && !f.fixed).reduce((s, f) => s + f.w * f.d, 0);
   const structArea = list.filter(f => f.fixed).reduce((s, f) => s + f.w * f.d, 0);
+  // 房東不給釘牆：吊櫃、層板、壁掛電視這類要打牆的，提醒一下（冷氣、房東附的不算）
+  if (S.noDrill) {
+    const drill = list.filter(f => isHanging(f) && !f.owned && !f.fixed && !/冷氣/.test(f.name));
+    if (drill.length) warn.push(`${[...new Set(drill.map(f => f.name))].join('、')}要釘牆：房東不給釘的話，換成落地的收納（書櫃、收納櫃、抽屜櫃）。`);
+  }
   // 柱子、缺角是房間本身的結構，不檢查它擋到什麼（撞到它的家具才算問題）
   list.forEach(f => { if (f.fixed) issues[f.id] = issues[f.id].filter(t => t.startsWith('超出')); });
   return { issues, global, warn, reach, cover, narrow, nx, ny, walkArea: coverCount * CELL * CELL / 10000, usedRatio: used / Math.max(1, W * L - structArea) };
@@ -595,7 +601,7 @@ function renderList(A) {
   $('#furnList').innerHTML = S.furn.map(f => {
     const is = A.issues[f.id], sel = f.id === S.selected;
     return `<li class="fitem ${sel ? 'is-sel' : ''} ${is.length ? 'is-bad' : ''} ${isHanging(f) ? 'is-hang' : ''}" data-id="${f.id}">
-      <button class="fhead" data-act="sel" aria-expanded="${sel}"><span class="fdot"></span><span class="fname">${esc(f.name)}</span>
+      <button class="fhead" data-act="sel" aria-expanded="${sel}"><span class="fdot"></span><span class="fname">${esc(f.name)}${f.owned ? '<span class="owned-tag">房東附</span>' : ''}</span>
         <span class="fdim">${f.fixed ? '房間結構・' : ''}${f.w}×${f.d}${f.fixed ? '' : `×${f.h}`}${isHanging(f) ? `，離地 ${zOf(f)}` : ''}</span></button>
       ${is.length ? `<ul class="fissues">${is.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${sel ? `<div class="fedit">
@@ -606,6 +612,7 @@ function renderList(A) {
           <label class="field">離地<input type="number" min="0" data-k="z" value="${zOf(f)}"></label>
         </div>
         <p class="note">離地：家具底部離地板幾公分。放在地上填 0，吊櫃、層板這類裝在牆上的才需要填。</p>
+        ${f.fixed ? '' : `<label class="check owned-check"><input type="checkbox" data-owned ${f.owned ? 'checked' : ''}>房東附的（不用買、幫我挑家具不會換掉它）</label>`}
         <div class="actions"><button class="btn secondary" data-act="rot">旋轉 90°</button><button class="btn danger" data-act="del">移除</button></div>
       </div>` : ''}
     </li>`;
@@ -757,6 +764,11 @@ function bindPlan() {
       drawBoard(analyze());
     }
   };
+  $('#furnList').addEventListener('change', e => {
+    if (!e.target.matches('[data-owned]')) return;
+    const f = S.furn.find(o => o.id === +e.target.closest('.fitem').dataset.id);
+    if (f) { f.owned = e.target.checked; refresh(); }
+  });
   $('#furnList').addEventListener('input', e => applySize(e, false));
   $('#furnList').addEventListener('change', e => applySize(e, true));
   $('#furnList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.k) e.target.blur(); });

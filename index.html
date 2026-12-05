@@ -42,9 +42,9 @@
     <!-- ===== 首頁 ===== -->
     <section id="view-home" class="view is-active" aria-labelledby="h-home">
       <header class="home-head">
-        <p class="kicker">Room Makeover Studio — Issue 01</p>
-        <h1 id="h-home">你的房間，<br>想怎麼變？</h1>
-        <p>選一個最接近你現在情況的開始方式。兩個功能也能互相搭配使用。</p>
+        <p class="kicker">For Renters — 小資租屋族的房間佈置</p>
+        <h1 id="h-home">小房間，<br>也能住得舒服。</h1>
+        <p>租雅房、套房，空間小、預算有限、牆不能亂釘。先在 3D 裡確認放得下，再決定要買什麼——房東附的不用買，預算內就好。</p>
       </header>
 
       <div class="entries">
@@ -60,10 +60,10 @@
           </svg>
           <span class="entry-body">
             <span class="entry-no">01</span>
-            <span class="entry-kicker">還沒搬進去，或想重新擺放</span>
+            <span class="entry-kicker">剛租到房間，或想重新擺</span>
             <strong>規劃擺放</strong>
-            <span class="entry-desc">輸入房間尺寸，在 3D 房間裡直接把家具拖進去、轉來轉去看。網站會檢查會不會擋門、擋窗，走道夠不夠寬，轉到喜歡的角度還能拍照生成風格圖。</span>
-            <span class="entry-need">需要準備：房間的長、寬，門窗位置</span>
+            <span class="entry-desc">選雅房或套房、勾房東附了哪些家具，再把想買的放進 3D 房間。網站會檢查會不會擋門、擋窗、走不過去，還能幫你挑一組放得下的 IKEA 家具。</span>
+            <span class="entry-need">需要準備：房間的長、寬（捲尺量一下），門窗位置</span>
           </span>
           <span class="entry-go">開始規劃</span>
         </button>
@@ -79,9 +79,9 @@
           </svg>
           <span class="entry-body">
             <span class="entry-no">02</span>
-            <span class="entry-kicker">已經住進去，想換個樣子</span>
+            <span class="entry-kicker">住進去了，想換個感覺</span>
             <strong>換風格</strong>
-            <span class="entry-desc">上傳一張房間照片，選一個風格，AI 幫你畫出改造後的樣子。可以只換風格，也可以連家具位置一起重新規劃。</span>
+            <span class="entry-desc">看排好的房間換成不同風格的樣子，下面直接列出要買的商品、價格和預算。也可以上傳房間照片，讓 AI 畫一張氛圍參考圖。</span>
             <span class="entry-need">需要準備：一張房間照片</span>
           </span>
           <span class="entry-go">開始換風格</span>
@@ -89,8 +89,11 @@
       </div>
 
       <div class="combo">
-        <h2>兩個功能可以一起用</h2>
+        <h2>為租屋族設計</h2>
         <ul>
+          <li><b>房東附的家具不用買：</b>選房間時勾房東附了什麼（床、衣櫃、書桌…），購物清單只列真的要買的。</li>
+          <li><b>牆不能亂釘：</b>預設「房東不給釘牆」，吊櫃、層板這類要打牆的會提醒你，收納改推落地的。</li>
+          <li><b>守住預算：</b>購物清單填預算，馬上知道還剩多少，或怎麼挑才不會超過。</li>
           <li><b>排好的家具 → 生成風格圖：</b>在「規劃擺放」的 3D 裡排好、轉到喜歡的角度，按「用這個角度生成風格圖」，AI 會照你擺的位置和高度畫出真實的樣子。</li>
           <li><b>不知道放什麼 → 幫我挑家具＋排好：</b>在「規劃擺放」選房間類型，從 IKEA 真實商品挑一組放得下的家具，一起排好給你 3 種方案，再產生購物清單。</li>
         </ul>
@@ -170,7 +173,7 @@
             <h3 class="sub">不知道要放什麼</h3>
             <p class="note">依你選的房間類型（<b id="pickRoomName">臥室</b>）、房間大小和目前風格，從 IKEA 真實商品挑一組放得下的家具，再一起排好。</p>
             <div class="pick-row">
-              <label class="check"><input type="checkbox" id="pickKeep" checked>保留房間裡現有的家具</label>
+              <label class="check"><input type="checkbox" id="pickKeep" checked>保留房間裡現有的家具（房東附的一定保留）</label>
             </div>
             <button class="btn" id="pickArrange">幫我挑家具＋排好</button>
             <h3 class="sub">有什麼需求？</h3>
@@ -198,6 +201,7 @@
               <label class="field">長（上下）<span class="unit-input"><input id="roomL" type="number" min="100" max="2000" step="5" value="300"><em>cm</em></span></label>
               <label class="field">天花板高<span class="unit-input"><input id="roomH" type="number" min="180" max="600" step="5" value="260"><em>cm</em></span></label>
             </div>
+            <label class="check"><input type="checkbox" id="noDrill" checked>房東不給釘牆</label>
             <h3 class="sub">房間不是方方正正的？</h3>
             <p class="note">加上柱子、管道間，或切掉一個角變成 L 型。它們是房間的一部分，排家具時會自動避開，不會被移動。</p>
             <div class="actions">
@@ -365,6 +369,7 @@
             <h2 id="h-shop" class="group-title">🛒 喜歡這個樣子？這些是對應的實際商品</h2>
             <p class="note" id="shopStyle"></p>
           </div>
+          <label class="budget">預算 NT$<input id="budget" type="number" min="0" step="500" placeholder="例如 15000"></label>
           <button class="ghost-btn" id="copyShop">複製清單</button>
         </div>
         <div class="table-wrap"><table id="shopTable" class="shop-table"></table></div>
@@ -401,17 +406,26 @@
     <button class="modal-x" id="pickerClose" aria-label="關閉">×</button>
     <p class="kicker">Step 01 — Room</p>
     <h2 id="h-picker">你要設計什麼房間？</h2>
-    <p class="modal-lead">先選房間類型，常用的家具會排在前面，「幫我挑家具」也會照這類房間來挑。</p>
+    <p class="modal-lead">雅房還是套房？常用的家具會排在前面，「幫我挑家具」也會照這類房間來挑。尺寸用捲尺量房間內側就好。</p>
     <div class="room-cards" id="roomCards" role="radiogroup" aria-label="房間類型"></div>
     <div class="picker-size">
       <label class="field">寬（左右）<span class="unit-input"><input id="pickerW" type="number" min="100" max="2000" step="5"><em>cm</em></span></label>
       <label class="field">長（上下）<span class="unit-input"><input id="pickerL" type="number" min="100" max="2000" step="5"><em>cm</em></span></label>
       <label class="field">天花板高<span class="unit-input"><input id="pickerH" type="number" min="180" max="600" step="5"><em>cm</em></span></label>
     </div>
+    <p class="picker-label">房東有附哪些家具？<span>附的會先放進房間，不用買，也不會被換掉</span></p>
+    <div class="chips landlord" id="landlordChips">
+      <label class="chip"><input type="checkbox" value="bed">床</label>
+      <label class="chip"><input type="checkbox" value="wardrobe">衣櫃</label>
+      <label class="chip"><input type="checkbox" value="desk">書桌</label>
+      <label class="chip"><input type="checkbox" value="chair">椅子</label>
+      <label class="chip"><input type="checkbox" value="ac">冷氣</label>
+    </div>
+    <label class="check"><input type="checkbox" id="pickerNoDrill" checked>房東不給釘牆（不推薦吊櫃、層板、壁掛電視）</label>
     <label class="check" id="pickerClearWrap"><input type="checkbox" id="pickerClear">清空房間裡現有的家具，重新開始</label>
     <div class="modal-actions">
       <button class="btn" id="pickerStart">開始設計 →</button>
-      <button class="link-btn" id="pickerSkip">先隨便看看（用臥室）</button>
+      <button class="link-btn" id="pickerSkip">先隨便看看（用雅房）</button>
     </div>
   </div>
 </div>

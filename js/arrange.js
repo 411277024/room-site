@@ -399,15 +399,12 @@ function wallDesc(id) {
 
 /* ---------- 幫我挑家具：依房間類型、大小、風格，從 IKEA 真實商品挑一組 ----------
    必要的先挑；總佔地超過房間 45% 就不再加（非必要的先放棄），所以一定排得下 */
+// 租屋常見的配置：床、衣櫃、書桌、椅子必備；空間夠才加其他的（都是落地家具，不用釘牆）
 const PACKAGES = {
-  bedroom: [['bed', 1, 1], ['nightstand', 1, 1], ['wardrobe', 1, 1], ['desk', 1, 0], ['chair', 1, 0], ['nightstand', 1, 0], ['rug', 1, 0], ['wallshelf', 1, 0]],
-  studio:  [['bed', 1, 1], ['wardrobe', 1, 1], ['desk', 1, 1], ['chair', 1, 1], ['nightstand', 1, 0], ['sofa', 1, 0], ['tvstand', 1, 0], ['rug', 1, 0], ['wallshelf', 1, 0]],
-  living:  [['sofa', 1, 1], ['coffee', 1, 1], ['tvstand', 1, 1], ['rug', 1, 0], ['bookshelf', 1, 0], ['armchair', 1, 0], ['cabinet', 1, 0]],
-  study:   [['desk', 1, 1], ['chair', 1, 1], ['bookshelf', 1, 1], ['wallshelf', 1, 0], ['bookshelf', 1, 0], ['armchair', 1, 0], ['rug', 1, 0]],
-  kids:    [['bed', 1, 1], ['wardrobe', 1, 1], ['desk', 1, 1], ['chair', 1, 1], ['bookshelf', 1, 0], ['nightstand', 1, 0], ['rug', 1, 0]],
-  dining:  [['table', 1, 1], ['chair', 4, 1], ['cabinet', 1, 0], ['rug', 1, 0]],
+  yafang: [['bed', 1, 1], ['wardrobe', 1, 1], ['desk', 1, 1], ['chair', 1, 1], ['nightstand', 1, 0], ['drawer', 1, 0], ['bookshelf', 1, 0], ['rug', 1, 0]],
+  studio: [['bed', 1, 1], ['wardrobe', 1, 1], ['desk', 1, 1], ['chair', 1, 1], ['nightstand', 1, 0], ['armchair', 1, 0], ['tvstand', 1, 0], ['bookshelf', 1, 0], ['rug', 1, 0]],
 };
-const ZH_NAME = { bed: '單人床', nightstand: '床頭櫃', wardrobe: '衣櫃', desk: '書桌', chair: '椅子', rug: '地毯', wallshelf: '牆面層板',
+const ZH_NAME = { drawer: '抽屜櫃', bed: '單人床', nightstand: '床頭櫃', wardrobe: '衣櫃', desk: '書桌', chair: '椅子', rug: '地毯', wallshelf: '牆面層板',
   sofa: '雙人沙發', coffee: '茶几', tvstand: '電視櫃', bookshelf: '書櫃', armchair: '單人沙發', table: '餐桌', cabinet: '收納櫃' };
 const FALLBACK = { bed: [90, 200, 45], nightstand: [40, 40, 50], wardrobe: [100, 60, 200], desk: [110, 60, 75], chair: [45, 50, 85], rug: [133, 195, 1],
   wallshelf: [80, 25, 20], sofa: [160, 85, 80], coffee: [90, 50, 45], tvstand: [150, 40, 50], bookshelf: [80, 30, 180], armchair: [80, 80, 80], table: [105, 105, 75], cabinet: [90, 40, 90], drawer: [40, 50, 60], sidetable: [40, 40, 50], lamp: [35, 35, 150], smallrug: [100, 150, 1] };
@@ -429,17 +426,17 @@ function pickProduct(kind, opts) {
   // 以一般常見尺寸為目標（小房間縮小一點），找最接近的；符合風格的優先；差不多時挑便宜的
   const [tw, td] = FALLBACK[kind], k = small ? 0.9 : 1.05;
   const rel = (a, b) => Math.abs(a - b) / b;
-  const score = p => rel(p.w, tw * k) + rel(p.d, td * k) - (p.styles.includes(styleIdx) ? 0.6 : 0) + p.price / 100000;
+  const score = p => rel(p.w, tw * k) + rel(p.d, td * k) - (p.styles.includes(styleIdx) ? 0.6 : 0) + p.price / 25000;   // 小資：便宜的優先
   return pool.slice().sort((a, b) => score(a) - score(b))[0];
 }
 
 function pickFurniture(roomType, keepExisting) {
   const { W, L, H } = S.room, area = W * L;
-  const pkg = PACKAGES[roomType] || PACKAGES.bedroom;
-  const kept = S.furn.filter(f => keepExisting || f.fixed).map(f => ({ ...f }));   // 房間結構一定保留
+  const pkg = PACKAGES[roomType] || PACKAGES.yafang;
+  const kept = S.furn.filter(f => keepExisting || f.fixed || f.owned).map(f => ({ ...f }));   // 房間結構、房東附的一定保留
   const keptKinds = kept.map(furnKind);
   const footprint = list => list.filter(blocksWalk).reduce((s, f) => s + f.w * f.d, 0);
-  const double = area >= 120000 && Math.min(W, L) >= 300 && roomType !== 'kids';
+  const double = area >= 120000 && Math.min(W, L) >= 300 && roomType !== 'yafang';   // 雅房放單人床
   const items = [...kept], skipped = [];
   let id = Math.max(nextId, ...S.furn.map(f => f.id + 1));
   for (const [kind, n, must] of pkg) {
@@ -551,7 +548,7 @@ async function runArrange() {
 }
 // 幫我挑家具＋排好：先依房間類型挑一組真實商品，再一起排
 async function runPickAndArrange() {
-  const type = S.roomType || 'bedroom', keep = $('#pickKeep').checked;
+  const type = S.roomType || 'yafang', keep = $('#pickKeep').checked;
   const { items, skipped, added } = pickFurniture(type, keep);
   if (!added) { toast('房間裡已經有這類房間需要的家具了，直接按「只重排現有的」就好'); return; }
   const rt = ROOM_TYPES.find(t => t.id === type)?.zh || '';
@@ -709,7 +706,7 @@ function addForNeeds(text) {
 
   // 2. 收納：吊櫃、層板、書櫃、收納櫃、床頭櫃，可以的話把床換成收納床
   if (needs.includes('storage')) {
-    placed.filter(o => o._kind === 'bed').forEach(bed => {
+    placed.filter(o => o._kind === 'bed' && !o.owned).forEach(bed => {      // 房東附的床不能換
       const pool = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === 'bed' && /抽屜|收納/.test(p.desc));
       const cand = pool.map(p => ({ p, d: Math.abs(p.w - bed.w) + Math.abs(p.d - bed.d) - (p.styles.includes(styleIdx) ? 15 : 0) })).sort((a, b) => a.d - b.d)[0];
       if (!cand || Math.abs(cand.p.w - bed.w) > 40) return;
@@ -721,7 +718,10 @@ function addForNeeds(text) {
       else report.push(`${bed.name}換成 IKEA ${cand.p.series} 收納床 ✓`);
     });
     const got = [];
-    for (const [kind, name] of [['hangcab', '吊櫃'], ['wallshelf', '牆面層板'], ['bookshelf', '書櫃'], ['cabinet', '收納櫃'], ['nightstand', '床頭櫃']]) {
+    const storageItems = S.noDrill   // 房東不給釘牆：只推落地的收納
+      ? [['bookshelf', '書櫃'], ['cabinet', '收納櫃'], ['drawer', '抽屜櫃'], ['nightstand', '床頭櫃']]
+      : [['hangcab', '吊櫃'], ['wallshelf', '牆面層板'], ['bookshelf', '書櫃'], ['cabinet', '收納櫃'], ['nightstand', '床頭櫃']];
+    for (const [kind, name] of storageItems) {
       if (kind === 'nightstand' && (!has('bed') || placed.filter(o => o._kind === 'nightstand').length >= 2)) continue;
       if (place(make(kind, name), kind === 'hangcab' ? 'cabinet' : null) === 'ok') got.push(name);
       else failed.pop();                       // 收納是「能加多少加多少」，放不下的不用再排

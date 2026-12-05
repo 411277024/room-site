@@ -9,10 +9,10 @@ const MODES = [
   { id: 'empty',  name: '空房間佈置', desc: '還沒搬進去？拍下空房間，AI 幫你擺滿家具', need: '需要空房間照片' },
   { id: 'plan',   name: '擺法氛圍圖', desc: '用 3D 排好的房間，讓 AI 畫一張氛圍參考圖（AI 會自由發揮）', need: '需要先排好家具' },
 ];
+// 給小資租屋族：只分雅房（共用衛浴）和套房（有自己的衛浴）
 const ROOM_TYPES = [
-  { id: 'bedroom', zh: '臥室', en: 'bedroom' }, { id: 'studio', zh: '套房', en: 'studio apartment room (bedroom with a work corner)' },
-  { id: 'living', zh: '客廳', en: 'living room' }, { id: 'study', zh: '書房', en: 'home office / study' },
-  { id: 'kids', zh: '兒童房', en: "child's bedroom" }, { id: 'dining', zh: '餐廳', en: 'dining room' },
+  { id: 'yafang', zh: '雅房', en: 'small rented bedroom in Taiwan with a shared bathroom outside the room (bed, wardrobe and desk in one small room)' },
+  { id: 'studio', zh: '套房', en: 'small rented studio room in Taiwan with its own bathroom behind a door (sleeping, working and living in one room)' },
 ];
 const STYLES = [
   { zh: '日式無印', colors: ['#E9E1D3', '#C8B08A', '#FFFFFF'], en: 'Japanese Muji minimalist style: light natural wood furniture, white and beige palette, linen fabrics, low furniture, uncluttered surfaces, soft daylight' },
@@ -22,7 +22,7 @@ const STYLES = [
   { zh: '現代簡約', colors: ['#E6E7E8', '#9EA3A8', '#2F3337'], en: 'modern minimalist style: clean straight lines, neutral grey and white palette, hidden storage, matte finishes' },
   { zh: '復古中古', colors: ['#7A4B2A', '#D9A441', '#2F6F6A'], en: 'mid-century modern style: walnut wood, tapered legs, mustard yellow and teal accents, globe lamps' },
 ];
-let modeId = 'style', roomTypeId = 'bedroom', styleIdx = 0;
+let modeId = 'style', roomTypeId = 'yafang', styleIdx = 0;
 let photoFile = null, photo = null;   // photo = { blob, b64, w, h }
 let planShot = null;                  // 「照我的擺法」用的 3D 參考圖
 let afterSrc = null, afterIsMock = false;

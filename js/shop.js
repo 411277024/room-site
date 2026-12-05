@@ -40,7 +40,7 @@ const shopLinks = q => [
 function shopRows() {
   // 同名同尺寸的合併成一列，顯示數量
   const groups = new Map();
-  S.furn.filter(f => !f.fixed).forEach(f => {
+  S.furn.filter(f => !f.fixed && !f.owned).forEach(f => {      // 房間結構、房東附的不用買
     const k = [f.name, f.w, f.d, f.h, zOf(f)].join('|');
     if (!groups.has(k)) groups.set(k, { f, n: 0, ids: [] });
     const g = groups.get(k); g.n++; g.ids.push(f.id);
@@ -115,8 +115,19 @@ function renderShop(A = analyze()) {
         <td class="links">${shopLinks(q).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`).join('')}</td>
       </tr>`;
     }).join('') + '</tbody>';
+  // 小資：預算、最省的組合
+  let cheap = 0;
+  rows.forEach(({ f, n }) => { const ps = matchProducts(f); if (ps.length) cheap += Math.min(...ps.map(x => x.p.price)) * n; });
+  const budget = +($('#budget')?.value || 0);
+  const owned = S.furn.filter(f => f.owned).map(f => f.name);
+  const budgetLine = !priced ? '' : budget
+    ? (total <= budget ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - total)}</span>`
+      : `<br><span class="bad">超過預算 ${money(total - budget)}</span>${cheap < total ? `；每樣都挑便宜的那個，總共 ${money(cheap)}${cheap <= budget ? '，就在預算內了' : ''}` : ''}`)
+    : (cheap < total ? `<br>每樣都挑便宜的那個，總共 ${money(cheap)}` : '');
+  const ownedLine = owned.length ? `<br><span class="dim">房東附的（不用買）：${owned.map(esc).join('、')}</span>` : '';
   $('#shopTotal').innerHTML = priced
     ? `預估總價（每件選第一個推薦）：<b>${money(total)}</b>${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
+      + budgetLine + ownedLine
       + (typeof CATALOG !== 'undefined' ? `<br><span class="dim">商品資料抓自 ${esc(CATALOG.source)}（${esc(CATALOG.fetched)}），價格和尺寸會變動，以官網為準。「適合這個風格」是依商品顏色和材質推估的。</span>` : '')
     : '';
 }
@@ -148,6 +159,7 @@ function shopText() {
 }
 
 function bindShop() {
+  $('#budget').addEventListener('input', () => renderShop());
   $('#shopTable').addEventListener('click', e => { const b = e.target.closest('[data-apply]'); if (b) applyProductSize(+b.dataset.apply, +b.dataset.pick); });
   $('#copyShop').onclick = async () => {
     try { await navigator.clipboard.writeText(shopText()); toast('已複製購物清單，可以貼到記事本或 LINE'); }
