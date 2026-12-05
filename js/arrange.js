@@ -462,9 +462,16 @@ async function makePlans(btn, items) {
       }
     }
     S.furn = keep; S.selected = keepSel;
-    // 直接套用最好的方案 A（原本的擺法可以按 ↶ 復原），右邊可以換 B、C
-    if (PLANS.length) applyPlan(0, true);
-    else { window.Room3D?.update(analyze()); renderPlans(); }
+    // 最好的方案沒有比現在差：直接套用方案 A（原本的擺法可以按 ↶ 復原），右邊可以換 B、C
+    // 每個方案都比現在差（例如東西太多、怎麼排都會擋到）：不套用，讓使用者自己看要不要換
+    const nowIssues = countIssues(analyze(keep));
+    if (PLANS.length && PLANS[0].issues <= nowIssues) applyPlan(0, true);
+    else {
+      PLAN_CUR = -1;
+      if (PLANS.length) PLAN_NOTE += ` 試了很多種排法，最好的還有 ${PLANS[0].issues} 個問題，所以先不幫你換，目前的擺法保持不變。東西可能太多了，可以先移除一些家具，或換小一點的尺寸。`;
+      window.Room3D?.update(analyze()); renderPlans();
+      toast('就算整間重新排也放不下，目前的擺法沒有動', 'bad');
+    }
   } finally {
     window.Room3D?.setHold?.(false);
     setBusy(btn, false);
@@ -481,7 +488,7 @@ function renderPlans() {
         ${p.missing.length ? `<span class="bad">放不下：${p.missing.map(esc).join('、')}</span>` : ''}
         ${i === PLAN_CUR ? '<span class="cur-tag">✓ 目前套用中</span>' : `<button class="btn small-btn" data-plan="${i}">換成這個</button>`}
       </div>
-    </div>`).join('') + (PLANS.length ? '<p class="note">已經幫你套用了方案 A，可以點上面換成 B、C，或直接在 3D 裡拖曳微調。想回到原本的擺法，按 ↶ 復原。</p>' : '');
+    </div>`).join('') + (PLANS.length && PLAN_CUR >= 0 ? '<p class="note">已經幫你套用了方案 A，可以點上面換成 B、C，或直接在 3D 裡拖曳微調。想回到原本的擺法，按 ↶ 復原。</p>' : '');
 }
 
 let PLAN_CUR = -1;
@@ -498,8 +505,8 @@ function applyPlan(i, auto = false) {
 /* ---------- 依需求加家具：保留目前的擺法，只在剩下的空間加 ----------
    1. 看得懂家具名稱和數量（「多加一把椅子跟兩片層板」）→ 照著加
    2. 看得懂三種情境：收納、工作區、休息角落 → 加一整組
-   每件先找「不會讓房間多出問題」的位置；真的找不到，也照樣放進去（用紅色標出問題、告訴使用者），
-   只有完全沒有空位（一定會撞到東西）才放棄。最後逐項回報有沒有做到。 */
+   每件只放在「不會讓房間多出任何問題」的位置（不撞、不擋門窗走道、櫃子門打得開）；
+   找不到就不硬塞，逐項說明原因，並提供「重新排整間房間，把它也放進去」。 */
 const NEED_WORDS = [
   ['storage', /收納|置物|東西很多|放東西|儲物/],
   ['work', /工作|讀書|念書|唸書|辦公|電腦|書房/],
@@ -551,7 +558,7 @@ function addForNeeds(text) {
   const has = k => placed.some(o => o._kind === k);
   let id = Math.max(nextId, ...placed.map(f => f.id + 1));
 
-  // 做一件家具：force=true 時，找不到乾淨的位置也要放（選多出問題最少的位置）
+  // 做一件家具（用 IKEA 商品的尺寸）
   const make = (kind, name, opts = {}) => {
     const pk = kind === 'hangcab' ? 'wallshelf' : kind;
     const p = ['tv', 'ac', 'plant', 'lamp'].includes(kind) ? null : pickProduct(pk, {});
@@ -559,38 +566,31 @@ function addForNeeds(text) {
     const z = HANG_Z[name] ? Math.max(0, Math.min(HANG_Z[name], H - h - 10)) : 0;
     return { id: id++, name, w, d, h, z, x: 0, y: 0, rot: 0, ...(p ? { pid: p.url } : {}) };
   };
-  const place = (f, scoreKind, force) => {
+  // 找位置：只放在「不會讓房間多出任何問題」的地方；找不到就不硬塞，回報原因
+  const failed = [];                            // 放不下的家具：之後可以「重新排整間」把它們一起排進去
+  const place = (f, scoreKind) => {
     const k = scoreKind || furnKind(f);
-    if (!isHanging(f) && !force && footprint([...placed, f]) > area * 0.5) return 'full';
+    if (!isHanging(f) && footprint([...placed, f]) > area * 0.5) { failed.push(f); return 'full'; }
     const cands = spotCandidates(f, k, placed, rand);
-    if (!cands.length) return 'none';
     const base = count();                      // 和「現在」比，不是和一開始比
-    for (const c of cands.slice(0, 30)) {
+    for (const c of cands.slice(0, 40)) {
       const t = { ...c.t, _kind: furnKind(f) };
       if (count([...placed, t]) <= base) { placed.push(t); return 'ok'; }
     }
-    if (!force) return 'busy';
-    // 一定要做到：在前 40 個位置裡，選多出問題最少的
-    let best = null;
-    for (const c of cands.slice(0, 40)) {
-      const t = { ...c.t, _kind: furnKind(f) }, n = count([...placed, t]);
-      if (!best || n < best.n) best = { t, n };
-    }
-    placed.push(best.t);
-    return 'issue';
+    failed.push(f);
+    return 'busy';
   };
+  const why = r => r === 'full' ? '房間家具已經佔超過一半，再放會太擠' : '目前的擺法找不到不會擋到其他家具的位置';
 
-  // 1. 使用者點名的家具：一定要做到
+  // 1. 使用者點名的家具
   for (const it of items) {
-    const results = [];
+    let done = 0, reason = '';
     for (let k = 0; k < it.n; k++) {
-      const f = make(it.kind, it.name);
-      const res = place(f, it.kind === 'hangcab' ? 'cabinet' : null, true);
-      if (res === 'none' || res === 'full') { id--; }
-      results.push(res);
+      const r = place(make(it.kind, it.name), it.kind === 'hangcab' ? 'cabinet' : null);
+      if (r === 'ok') done++; else reason = why(r);
     }
-    const done = results.filter(r => r === 'ok' || r === 'issue').length, bad = results.includes('issue');
-    report.push(done === it.n ? `${it.name}${it.n > 1 ? ` ×${it.n}` : ''} ✓${bad ? '（有地方擋到，紅色標示）' : ''}` : done ? `${it.name} 只加了 ${done} 個（要 ${it.n} 個），其他沒有空位` : `${it.name} ✗ 房間沒有空位了`);
+    const label = `${it.name}${it.n > 1 ? ` ×${it.n}` : ''}`;
+    report.push(done === it.n ? `${label} ✓` : done ? `${it.name} 只放得下 ${done} 個（要 ${it.n} 個）：${reason} ✗` : `${label} 放不下：${reason} ✗`);
   }
 
   // 2. 收納：吊櫃、層板、書櫃、收納櫃、床頭櫃，可以的話把床換成收納床
@@ -609,24 +609,25 @@ function addForNeeds(text) {
     const got = [];
     for (const [kind, name] of [['hangcab', '吊櫃'], ['wallshelf', '牆面層板'], ['bookshelf', '書櫃'], ['cabinet', '收納櫃'], ['nightstand', '床頭櫃']]) {
       if (kind === 'nightstand' && (!has('bed') || placed.filter(o => o._kind === 'nightstand').length >= 2)) continue;
-      const f = make(kind, name);
-      if (place(f, kind === 'hangcab' ? 'cabinet' : null, false) === 'ok') got.push(name); else id--;
+      if (place(make(kind, name), kind === 'hangcab' ? 'cabinet' : null) === 'ok') got.push(name);
+      else failed.pop();                       // 收納是「能加多少加多少」，放不下的不用再排
     }
-    report.push(got.length ? `收納：加了 ${got.join('、')} ✓` : '收納：房間已經沒有空間再加收納了 ✗');
+    report.push(got.length ? `收納：加了 ${got.join('、')} ✓` : '收納：目前的擺法已經沒有空間再加收納了 ✗');
   }
 
   // 3. 工作區：書桌（靠窗）＋椅子＋書桌旁的抽屜櫃＋附近的書櫃
   if (needs.includes('work')) {
-    const got = [];
-    if (!has('desk')) { const f = make('desk', '書桌'); const r = place(f, null, true); if (r === 'ok' || r === 'issue') got.push('書桌'); else id--; }
+    const got = [], miss = [];
+    if (!has('desk')) { if (place(make('desk', '書桌')) === 'ok') got.push('書桌'); else miss.push('書桌'); }
     const desk = placed.find(o => o._kind === 'desk');
     if (desk) {
       const dz = frontZone(desk, 70);
-      if (!placed.some(o => o._kind === 'chair' && overlap(rectOf(o), dz))) { const f = make('chair', '椅子'); const r = place(f, null, true); if (r === 'ok' || r === 'issue') got.push('椅子'); else id--; }
-      if (!placed.some(o => o._kind === 'drawer')) { const f = make('drawer', '抽屜櫃'); if (place(f, null, false) === 'ok') got.push('抽屜櫃'); else id--; }
-      if (!placed.some(o => o._kind === 'bookshelf' && dist(centerOf(rectOf(o)), centerOf(rectOf(desk))) < 180)) { const f = make('bookshelf', '書櫃'); if (place(f, null, false) === 'ok') got.push('書櫃'); else id--; }
+      if (!placed.some(o => o._kind === 'chair' && overlap(rectOf(o), dz))) { if (place(make('chair', '椅子')) === 'ok') got.push('椅子'); else miss.push('椅子'); }
+      if (!placed.some(o => o._kind === 'drawer')) { if (place(make('drawer', '抽屜櫃')) === 'ok') got.push('抽屜櫃'); else { failed.pop(); } }
+      if (!placed.some(o => o._kind === 'bookshelf' && dist(centerOf(rectOf(o)), centerOf(rectOf(desk))) < 180)) { if (place(make('bookshelf', '書櫃')) === 'ok') got.push('書櫃'); else { failed.pop(); } }
     }
-    report.push(got.length ? `工作區：加了 ${got.join('、')} ✓` : desk ? '工作區：書桌、椅子、旁邊的收納都齊了 ✓' : '工作區：放不下書桌 ✗');
+    report.push(miss.length ? `工作區：${got.length ? `加了 ${got.join('、')}，但` : ''}${miss.join('、')}放不下 ✗`
+      : got.length ? `工作區：加了 ${got.join('、')} ✓` : '工作區：書桌、椅子、旁邊的收納都齊了 ✓');
   }
 
   // 4. 休息角落：沙發（房間夠大放雙人、不夠就單人）＋邊桌＋落地燈＋小地毯
@@ -634,50 +635,61 @@ function addForNeeds(text) {
     const got = [];
     let seat = placed.find(o => o._kind === 'armchair') || null;   // 已經有單人沙發：直接用它當休息角落
     if (seat) got.push(`用原本的${seat.name}`);
-    else if (has('sofa')) {               // 已經有雙人沙發：加一張單人沙發配成一組
-      const f = make('armchair', '單人沙發'); const r = place(f, 'armchair', true);
-      if (r === 'ok' || r === 'issue') { got.push('單人沙發'); seat = f; } else id--;
-    } else {
-      const order = area >= 130000 ? [['sofa', '雙人沙發'], ['armchair', '單人沙發']] : [['armchair', '單人沙發'], ['sofa', '雙人沙發']];
+    else {
+      const order = has('sofa') ? [['armchair', '單人沙發']]
+        : area >= 130000 ? [['sofa', '雙人沙發'], ['armchair', '單人沙發']] : [['armchair', '單人沙發'], ['sofa', '雙人沙發']];
       for (const [kind, name] of order) {
-        const f = make(kind, name); const r = place(f, 'armchair', false);   // 用「閱讀角」的規則找位置：角落、靠窗
-        if (r === 'ok') { got.push(name); seat = f; break; } id--;
+        const f = make(kind, name);
+        if (place(f, 'armchair') === 'ok') { got.push(name); seat = f; break; }
+        if (kind !== order.at(-1)[0]) failed.pop();   // 只留最後一個（最小的）當「重新排整間」的候補
       }
-      if (!seat) { const f = make('armchair', '單人沙發'); const r = place(f, 'armchair', true); if (r === 'ok' || r === 'issue') { got.push('單人沙發'); seat = f; } else id--; }
     }
     const miss = [];
     if (seat) for (const [kind, name] of [['sidetable', '邊桌'], ['lamp', '落地燈'], ['smallrug', '小地毯']]) {
       if (kind === 'smallrug' && has('rug')) continue;
-      // 邊桌、落地燈、小地毯是配件：有乾淨的位置才放，硬塞會擋到別的家具（例如擋住書櫃）
-      const f = make(kind, name), r = place(f, null, false);
-      if (r === 'ok') got.push(name); else { miss.push(name); id--; }
+      if (place(make(kind, name)) === 'ok') got.push(name); else { miss.push(name); failed.pop(); }
     }
-    report.push(got.length ? `休息角落：${got.join('、')} ✓${miss.length ? `（房間太滿，${miss.join('、')}放不下，硬塞會擋到其他家具）` : ''}` : '休息角落：房間沒有空位放沙發了 ✗');
+    report.push(seat ? `休息角落：${got.join('、')} ✓${miss.length ? `（${miss.join('、')}放不下，硬塞會擋到其他家具）` : ''}`
+      : '休息角落：目前的擺法放不下沙發 ✗');
   }
 
   nextId = Math.max(nextId, id);
   S.furn = placed.map(({ _kind, ...f }) => f);
   S.selected = null;
   refresh();
-  return report;
+  return { report, failed: failed.map(({ _kind, ...f }) => f) };
 }
 
+/* 放不下的家具：提供「重新排整間房間，把它們一起排進去」 */
+let PENDING = [];
 function runNeeds(text) {
   const { items, needs } = parseRequest(text);
   if (!items.length && !needs.length) {
     toast('看不懂這個需求，可以寫家具名稱（例如「多加一把椅子」），或「多一點收納」「要有工作區」「要有休息角落」', 'bad');
     return;
   }
-  const report = addForNeeds(text);
+  const { report, failed } = addForNeeds(text);
+  PENDING = failed;
   const okAll = report.every(r => r.includes('✓'));
-  $('#needResult').innerHTML = `<b>依「${esc(text)}」：</b><br>` + report.map(r => `・${esc(r)}`).join('<br>') + '<br><span class="dim">原本的家具位置沒動，不喜歡可以按 ↶ 復原。</span>';
-  toast(okAll ? '需求都做到了' : '有些需求做不到，詳細看右邊說明', okAll ? '' : 'bad');
+  $('#needResult').innerHTML = `<b>依「${esc(text)}」：</b><br>` + report.map(r => `・${esc(r)}`).join('<br>')
+    + (failed.length ? `<br><span class="dim">目前的擺法放不下，但重新排整間房間可能就放得下：</span><br><button class="btn secondary small-btn" id="needRearrange">重新排整間，把 ${esc([...new Set(failed.map(f => f.name))].join('、'))} 也放進去</button>` : '')
+    + '<br><span class="dim">已經放進去的不會擋到其他家具；不喜歡可以按 ↶ 復原。</span>';
+  toast(okAll ? '需求都做到了' : '有些放不下，詳細看右邊說明', okAll ? '' : 'bad');
+}
+async function rearrangeWithPending() {
+  if (!PENDING.length) return;
+  const items = [...S.furn.map(f => ({ ...f })), ...PENDING.map(f => ({ ...f }))];
+  PLAN_NOTE = `把 ${[...new Set(PENDING.map(f => f.name))].join('、')} 加進來，整間重新排。卡片上會寫還有沒有問題；真的放不下也會告訴你。`;
+  PENDING = [];
+  $('#needResult').innerHTML = '';
+  await makePlans($('#autoArrange'), items);
 }
 
 function bindArrange() {
   $('#needGo').onclick = () => runNeeds($('#needText').value.trim());
   $('#needChips').onclick = e => { const b = e.target.closest('[data-need]'); if (b) { $('#needText').value = b.dataset.need; runNeeds(b.dataset.need); } };
   $('#needText').addEventListener('keydown', e => { if (e.key === 'Enter') runNeeds($('#needText').value.trim()); });
+  $('#needResult').addEventListener('click', e => { if (e.target.closest('#needRearrange')) rearrangeWithPending(); });
   $('#autoArrange').onclick = runArrange;
   $('#pickArrange').onclick = runPickAndArrange;
   $('#pickRoom').innerHTML = ROOM_TYPES.map(t => `<option value="${t.id}">${t.zh}</option>`).join('');
