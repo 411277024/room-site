@@ -747,11 +747,11 @@ function addForNeeds(text) {
   // 4. 休息角落：沙發（房間夠大放雙人、不夠就單人）＋邊桌＋落地燈＋小地毯
   if (needs.includes('relax')) {
     const got = [];
-    let seat = placed.find(o => o._kind === 'armchair') || null;   // 已經有單人沙發：直接用它當休息角落
-    if (seat) got.push(`用原本的${seat.name}`);
-    else {
-      const order = has('sofa') ? [['armchair', '單人沙發']]
-        : area >= 130000 ? [['sofa', '雙人沙發'], ['armchair', '單人沙發']] : [['armchair', '單人沙發'], ['sofa', '雙人沙發']];
+    // 已經有沙發（雙人或單人）：休息角落就有了，不再多塞一張，只在旁邊補小東西
+    let seat = placed.find(o => o._kind === 'sofa') || placed.find(o => o._kind === 'armchair') || null;
+    const hadSeat = !!seat;
+    if (!seat) {
+      const order = area >= 130000 ? [['sofa', '雙人沙發'], ['armchair', '單人沙發']] : [['armchair', '單人沙發'], ['sofa', '雙人沙發']];
       for (const [kind, name] of order) {
         const f = make(kind, name);
         if (place(f, 'armchair') === 'ok') { got.push(name); seat = f; break; }
@@ -761,10 +761,14 @@ function addForNeeds(text) {
     const miss = [];
     if (seat) for (const [kind, name] of [['sidetable', '邊桌'], ['lamp', '落地燈'], ['smallrug', '小地毯']]) {
       if (kind === 'smallrug' && has('rug')) continue;
+      if (kind === 'sidetable' && (has('sidetable') || has('coffee'))) continue;    // 已經有放杯子的地方
+      if (kind === 'lamp' && has('lamp')) continue;
       if (place(make(kind, name)) === 'ok') got.push(name); else { miss.push(name); failed.pop(); }
     }
-    report.push(seat ? `休息角落：${got.join('、')} ✓${miss.length ? `（${miss.join('、')}放不下，硬塞會擋到其他家具）` : ''}`
-      : '休息角落：目前的擺法放不下沙發 ✗');
+    const missTxt = miss.length ? `（${miss.join('、')}放不下，硬塞會擋到其他家具）` : '';
+    report.push(!seat ? '休息角落：目前的擺法放不下沙發 ✗'
+      : hadSeat ? `休息角落：你已經有${seat.name}了，就用它${got.length ? `，旁邊補了 ${got.join('、')}` : '，旁邊需要的東西也都有了'} ✓${missTxt}`
+      : `休息角落：加了 ${got.join('、')} ✓${missTxt}`);
   }
 
   nextId = Math.max(nextId, id);
