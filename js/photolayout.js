@@ -124,8 +124,8 @@ async function photoToPlan(text, btn) {
   };
   if (!photo) return goPlan();
   if (provider() === 'mock') {
-    goPlan();
-    showPhotoNote('試用模式看不了照片，所以 3D 先用一般的房間，不是照你照片的擺法。家具可以直接拖到跟照片一樣的位置；要自動照照片排，請到「AI 設定」改用真的 AI。');
+    goPlan(); showPhotoRef();
+    showPhotoNote('試用模式看不了照片，所以 3D 先用一般的房間，不是照你照片的擺法。3D 左上角放了你的照片，可以對照著把家具拖到一樣的位置；要自動照照片排，請到「AI 設定」改用真的 AI。');
     return;
   }
   // 已經排好的房間會被取代，先問
@@ -140,19 +140,30 @@ async function photoToPlan(text, btn) {
     $('#needText').value = text;
     showView('plan');
     if (text) runPendingNeeds(text);
-    // 3D 從照片的角度看，比較好對照
+    // 3D 從照片的角度看，角落放照片，比較好對照
+    showPhotoRef();
+    toast('照照片排好了，左上角有你的照片可以對照');
     if (typeof Room3D !== 'undefined' && Room3D?.ok) setTimeout(() => { Room3D.resize(); Room3D.setPose(Room3D.frontPose()); }, 80);
     showPhotoNote(`這是照照片推測的擺法（3D 已經轉到跟照片差不多的角度）（放了 ${count} 件照片裡的家具，標成「照片裡有」，不會出現在購物清單）。`
       + `<b>請確認房間尺寸</b>（上面「換房間類型」可以改），位置不對可以直接拖。${missing.length ? `放不下：${esc(missing.join('、'))}。` : ''}`
       + (countIssues(analyze()) ? '標紅的地方可能是房間尺寸估得不準，先改尺寸再拖一下就好。' : ''));
   } catch (e) {
-    goPlan();
-    showPhotoNote(`看不出照片裡的擺設（${esc(e.message)}），3D 先用一般的房間，家具可以直接拖到跟照片一樣的位置。`);
+    goPlan(); showPhotoRef();
+    showPhotoNote(`看不出照片裡的擺設（${esc(e.message)}），3D 先用一般的房間；左上角放了你的照片，可以對照著拖。`);
   } finally {
     btn.disabled = false; btn.textContent = old;
   }
 }
 
+function showPhotoRef() {
+  if (!photo) return;
+  $('#photoRefImg').src = `data:image/jpeg;base64,${photo.b64}`;
+  $('#photoRef').hidden = false; $('#photoRef').classList.remove('is-big'); $('#photoRefSize').textContent = '放大';
+  $('#camPhoto').hidden = false;
+}
 function bindPhotoLayout() {
+  $('#photoRefSize').onclick = () => { const big = $('#photoRef').classList.toggle('is-big'); $('#photoRefSize').textContent = big ? '縮小' : '放大'; };
+  $('#photoRefClose').onclick = () => { $('#photoRef').hidden = true; };
+  $('#camPhoto').onclick = () => { if (typeof Room3D !== 'undefined' && Room3D?.ok) Room3D.setPose(Room3D.frontPose()); $('#photoRef').hidden = !photo; };
   $('#photoLayoutNote').addEventListener('click', e => { if (e.target.closest('[data-close-note]')) $('#photoLayoutNote').hidden = true; });
 }

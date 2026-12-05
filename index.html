@@ -152,7 +152,12 @@
                 <button class="tool-btn" id="cam90" title="轉到下一個角落">↻ 轉 90°</button>
                 <button class="tool-btn" id="camTop" title="從正上方往下看">俯視</button>
                 <button class="tool-btn" id="camReset" title="回到預設角度">重設視角</button>
+                <button class="tool-btn" id="camPhoto" title="轉到跟照片一樣的角度" hidden>照片角度</button>
               </div>
+              <figure class="photo-ref" id="photoRef" hidden>
+                <img id="photoRefImg" alt="你上傳的房間照片">
+                <figcaption>你的照片<button type="button" class="photo-ref-btn" id="photoRefSize">放大</button><button type="button" class="photo-ref-btn" id="photoRefClose" aria-label="關掉照片">✕</button></figcaption>
+              </figure>
               <div class="tag3d" id="tag3d" hidden></div>
               <div class="style-tools" id="styleTools" role="radiogroup" aria-label="3D 風格"></div>
               <p class="no3d" id="no3d" hidden>這個瀏覽器沒辦法顯示 3D，請改用「平面圖」。</p>

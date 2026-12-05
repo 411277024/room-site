@@ -757,3 +757,12 @@ body.modal-open { overflow: hidden; }
 /* 照片 → 3D：推測的擺法，提醒確認 */
 .photo-note { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--paper); border-radius: var(--radius-m); line-height: 1.6; }
 .photo-note .link-btn { margin-left: 8px; }
+
+/* 3D 角落的照片：對照著拖 */
+.photo-ref { position: absolute; left: 10px; top: 10px; z-index: 2; margin: 0; width: 200px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: 0 2px 10px rgba(0,0,0,.12); overflow: hidden; }
+.photo-ref.is-big { width: min(460px, 70%); }
+.photo-ref img { display: block; width: 100%; height: auto; }
+.photo-ref figcaption { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; color: var(--ink-soft); }
+.photo-ref-btn { border: 0; background: none; padding: 2px 4px; font: inherit; color: var(--accent); cursor: pointer; }
+.photo-ref-btn:first-of-type { margin-left: auto; }
+@media (max-width: 640px) { .photo-ref { width: 120px; } .photo-ref.is-big { width: 80%; } }

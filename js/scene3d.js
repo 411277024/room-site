@@ -216,6 +216,12 @@ function init() {
       for (const y of [h * 0.25, h * 0.72]) g.add(cyl(1.2, 1.2, 1.5, MAT.metal, 0, y, d / 2 + 0.6));
       if (w >= 35) smallLamp(g, 0, h, -2);
     },
+    drawer(g, w, d, h) {
+      g.add(box(w, h, d, MAT.woodLight, 0, 0, 0, 1.2));
+      const n = Math.max(2, Math.min(5, Math.round(h / 22))), gap = h / n;
+      for (let i = 1; i < n; i++) g.add(box(w - 2, 0.8, 0.6, MAT.woodDark, 0, gap * i, d / 2 + 0.2));
+      for (let i = 0; i < n; i++) g.add(box(Math.min(14, w * 0.35), 1.4, 1, MAT.metal, 0, gap * (i + 0.6), d / 2 + 0.6));
+    },
     tvstand(g, w, d, h) {
       for (const sx of [-1, 1]) g.add(box(3, 10, d - 6, MAT.woodDark, sx * (w / 2 - 6), 0, 0));
       g.add(box(w, h - 10, d, MAT.woodLight, 0, 10, 0, 1.2));
@@ -307,7 +313,8 @@ function init() {
     if (f.fixed) return 'structure';
     const n = f.name, z = zOf(f);
     if (isFlat(f) || /地毯|地墊/.test(n)) return 'rug';
-    if (/床頭櫃|抽屜櫃|文件櫃/.test(n)) return 'nightstand';
+    if (/抽屜櫃|文件櫃/.test(n)) return 'drawer';
+    if (/床頭櫃/.test(n)) return 'nightstand';
     if (/床/.test(n)) return 'bed';
     if (/沙發|單椅|扶手椅|休閒椅/.test(n)) return 'sofa';
     if (/椅|凳/.test(n)) return 'chair';

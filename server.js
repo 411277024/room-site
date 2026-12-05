@@ -164,8 +164,9 @@ Get the orientation right: e.g. a bed whose headboard and pillow are against the
 Judge depth from perspective: things lower in the photo and larger are nearer the camera (small y). Use the floor lines, ceiling tiles and wall corners to judge positions and the room size.
 Only list what you can actually see. Types: bed, desk, chair, wardrobe, rack (open clothes rail), bookshelf, nightstand, drawer (chest of drawers / plastic drawers), cabinet, sofa, armchair, tvstand, table, coffee, rug. Skip fans, air conditioners, boxes, bags and small objects.
 For doors and windows give the wall ("back", "left", "right", "front" = behind the camera) and "pos", the centre along that wall from 0 to 1, measured in the same plan coordinates (x for the back and front walls, y for the left and right walls).
+First, in "observations", describe in words where each item is (which wall it touches, near or far from the camera, left or right, which way it is long), then give the numbers so they agree with those words.
 Return exactly this shape:
-{"roomWidthCm": number (left wall to right wall, usually 250-400), "roomLengthCm": number (camera wall to back wall, usually 250-450), "hasOwnBathroom": boolean,
+{"observations": "...", "roomWidthCm": number (left wall to right wall, usually 250-400), "roomLengthCm": number (camera wall to back wall, usually 250-450), "hasOwnBathroom": boolean,
  "doors": [{"wall": "...", "pos": 0-1, "widthCm": number}],
  "windows": [{"wall": "...", "pos": 0-1, "widthCm": number}],
  "furniture": [{"type": "...", "x1": 0-1, "x2": 0-1, "y1": 0-1, "y2": 0-1}]}`;
