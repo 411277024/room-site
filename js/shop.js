@@ -40,7 +40,7 @@ const shopLinks = q => [
 function shopRows() {
   // 同名同尺寸的合併成一列，顯示數量
   const groups = new Map();
-  S.furn.filter(f => !f.fixed && !f.owned).forEach(f => {      // 房間結構、房東附的不用買
+  S.furn.filter(f => !f.fixed && !f.owned && furnKind(f) !== 'ac').forEach(f => {      // 房間結構、房東附的、冷氣（房東的設備）不用買
     const k = [f.name, f.w, f.d, f.h, zOf(f)].join('|');
     if (!groups.has(k)) groups.set(k, { f, n: 0, ids: [] });
     const g = groups.get(k); g.n++; g.ids.push(f.id);

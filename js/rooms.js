@@ -16,9 +16,8 @@ const LANDLORD_ITEMS = {
   wardrobe: () => ['衣櫃', 90, 60, 200, 0],
   desk: () => ['書桌', 100, 50, 75, 0],
   chair: () => ['椅子', 45, 50, 85, 0],
-  ac: () => ['冷氣', 80, 25, 30, 215],
 };
-const LANDLORD_KIND = { bed: 'bed', wardrobe: 'wardrobe', desk: 'desk', chair: 'chair', ac: 'ac' };
+const LANDLORD_KIND = { bed: 'bed', wardrobe: 'wardrobe', desk: 'desk', chair: 'chair' };
 const roomName = id => ROOM_TYPES.find(t => t.id === id)?.zh || '房間';
 let pickerSel = null;
 
