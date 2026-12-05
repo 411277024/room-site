@@ -293,6 +293,14 @@ function init() {
       g.add(box(w, 2, d, MAT.wallEdge, 0, h, 0));
     },
     generic(g, w, d, h) { g.add(box(w, h, d, MAT.fabricSoft, 0, 0, 0, Math.min(4, h / 4))); },
+    // 吊衣架（租屋很常見）：兩根立柱＋橫桿＋底下網架，掛幾件衣服
+    rack(g, w, d, h) {
+      for (const sx of [-1, 1]) { g.add(cyl(1.2, 1.2, h, MAT.metal, sx * (w / 2 - 2), 0, 0)); g.add(box(3, 2, d, MAT.metal, sx * (w / 2 - 2), 2, 0)); }
+      g.add(box(w - 2, 2.4, 2.4, MAT.metal, 0, h - 3, 0));
+      g.add(box(w - 6, 1.5, d - 8, MAT.metal, 0, 18, 0));
+      const cols = [MAT.fabric, MAT.fabricSoft, MAT.cream, MAT.fabric];
+      for (let i = 0; i < 4; i++) g.add(box(Math.min(16, w / 6), h * 0.42, d * 0.7, cols[i], -w / 2 + w * (i + 1.2) / 5.2, h * 0.52, 0, 2));
+    },
   };
 
   function typeOf(f) {
@@ -315,6 +323,7 @@ function init() {
     if (/桌/.test(n)) return 'desk';
     if (/燈/.test(n)) return 'lamp';
     if (/植物|盆栽|花/.test(n)) return 'plant';
+    if (/衣架|掛衣/.test(n)) return 'rack';
     if (/衣櫃/.test(n)) return 'wardrobe';
     if (/櫃|收納|抽屜/.test(n) || z > 0) return 'cabinet';
     return 'generic';
@@ -566,6 +575,11 @@ function init() {
     const t = center(), dist = fitDist();
     return { p: [t.x + dist * Math.sin(pol) * Math.sin(az), t.y + dist * Math.cos(pol), t.z + dist * Math.sin(pol) * Math.cos(az)], t: [t.x, t.y, t.z] };
   }
+  // 照片的角度：從前面（平面圖下方）往正對的牆看
+  function frontPose() {
+    const t = center(), dist = fitDist() * 0.95, pol = THREE.MathUtils.degToRad(58);
+    return { p: [t.x, t.y + dist * Math.cos(pol), t.z + dist * Math.sin(pol)], t: [t.x, t.y, t.z] };
+  }
   function topPose() {
     const t = center(), dist = fitDist() * 1.05;
     return { p: [t.x, t.y + dist, t.z + dist * 0.06], t: [t.x, t.y, t.z] };
@@ -813,5 +827,5 @@ function init() {
   })();
 
   setTheme(typeof styleIdx === 'number' ? styleIdx : 0);
-  window.Room3D = { ok: true, update, snapshot, viewInfo, getPose, setPose, poseKey, cornerPose, clearGhost, focusSelected, resize, setTheme, setHold, setRoomColors };
+  window.Room3D = { ok: true, update, snapshot, viewInfo, getPose, setPose, poseKey, cornerPose, frontPose, clearGhost, focusSelected, resize, setTheme, setHold, setRoomColors };
 }

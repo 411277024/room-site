@@ -16,7 +16,7 @@ const OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_BASE = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
 const MAX_BODY = 20 * 1024 * 1024;          // 上傳上限 20 MB（最多 4 張圖）
 const MODEL_NAME = /^[\w.\-:]{1,64}$/;       // 模型名稱只允許安全字元
-const VISION_MODEL = process.env.VISION_MODEL || 'gpt-4.1-mini';   // 看照片裡的擺設用（便宜、看圖夠用）
+const VISION_MODEL = process.env.VISION_MODEL || 'gpt-4.1';   // 看照片裡的擺設用（要判斷遠近、方向，用比較準的模型）
 
 /* ---------- 讀取 .env（不用另外裝 dotenv） ---------- */
 function loadEnv(file) {
@@ -155,15 +155,20 @@ async function suggest(req, res) {
 
 /* ---------- API：看照片裡的擺設（照片換風格 → 規劃擺放時，3D 先照照片排） ----------
    回傳 JSON：房間大概大小、門窗和家具靠哪面牆、在牆的哪一段（用拍照的角度描述，前端再換成平面圖的牆） */
-const ANALYZE_PROMPT = `You are looking at a photo of a small rented room in Taiwan. Describe its layout as JSON so it can be rebuilt as a simple floor plan.
-Use the camera's point of view for walls: "back" = the wall facing the camera, "left" and "right" = the side walls, "front" = the wall behind the camera (not visible).
-For each item give "pos": where its centre is along that wall, from 0 to 1. On the back wall 0 = left end, 1 = right end. On the left and right walls 0 = nearest the camera, 1 = farthest from the camera (next to the back wall).
-Only list what you can actually see. Use these furniture types only: bed, desk, chair, wardrobe, bookshelf, nightstand, cabinet, drawer, sofa, armchair, tvstand, table, coffee, rug, mirror.
+const ANALYZE_PROMPT = `You are looking at a photo of a small rented room in Taiwan. Turn it into a simple top-down floor plan as JSON.
+Imagine looking down at the room from the ceiling. Use these plan coordinates, as fractions from 0 to 1:
+- x: 0 = the left wall in the photo, 1 = the right wall in the photo.
+- y: 0 = the wall behind the camera (where the photographer stands), 1 = the wall facing the camera (the far, back wall).
+For every piece of furniture give its footprint on the floor: x1 < x2 and y1 < y2. A piece that touches a wall must reach that wall exactly (x1 = 0 for the left wall, x2 = 1 for the right wall, y2 = 1 for the back wall).
+Get the orientation right: e.g. a bed whose headboard and pillow are against the back wall and that sticks out toward the camera is long in y (y2 = 1); a bed whose long side runs along the right wall is long in y with x2 = 1; a bed lying across the back wall is long in x.
+Judge depth from perspective: things lower in the photo and larger are nearer the camera (small y). Use the floor lines, ceiling tiles and wall corners to judge positions and the room size.
+Only list what you can actually see. Types: bed, desk, chair, wardrobe, rack (open clothes rail), bookshelf, nightstand, drawer (chest of drawers / plastic drawers), cabinet, sofa, armchair, tvstand, table, coffee, rug. Skip fans, air conditioners, boxes, bags and small objects.
+For doors and windows give the wall ("back", "left", "right", "front" = behind the camera) and "pos", the centre along that wall from 0 to 1, measured in the same plan coordinates (x for the back and front walls, y for the left and right walls).
 Return exactly this shape:
-{"roomWidthCm": number (left wall to right wall, a guess, usually 250-400), "roomLengthCm": number (front to back, a guess, usually 250-450), "hasOwnBathroom": boolean,
- "doors": [{"wall": "back|left|right|front", "pos": 0-1, "widthCm": number}],
- "windows": [{"wall": "back|left|right|front", "pos": 0-1, "widthCm": number}],
- "furniture": [{"type": "...", "wall": "back|left|right|none", "pos": 0-1, "double": boolean (beds only: true if 150 cm or wider), "headAgainstWall": boolean (beds only: true if the headboard touches that wall, false if the long side runs along it)}]}`;
+{"roomWidthCm": number (left wall to right wall, usually 250-400), "roomLengthCm": number (camera wall to back wall, usually 250-450), "hasOwnBathroom": boolean,
+ "doors": [{"wall": "...", "pos": 0-1, "widthCm": number}],
+ "windows": [{"wall": "...", "pos": 0-1, "widthCm": number}],
+ "furniture": [{"type": "...", "x1": 0-1, "x2": 0-1, "y1": 0-1, "y2": 0-1}]}`;
 async function analyze(req, res) {
   requireKey();
   rateLimit(req, 'vision', 10);
@@ -175,7 +180,7 @@ async function analyze(req, res) {
     headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: VISION_MODEL, response_format: { type: 'json_object' },
-      messages: [{ role: 'user', content: [{ type: 'text', text: ANALYZE_PROMPT }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}`, detail: 'low' } }] }],
+      messages: [{ role: 'user', content: [{ type: 'text', text: ANALYZE_PROMPT }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}`, detail: 'high' } }] }],
     }),
   });
   const text = await r.text();

@@ -3,13 +3,15 @@
    照這個排出 3D 房間，再把要加的東西放進去。位置是推測的，使用者可以直接拖。 */
 // 拍照的角度 → 平面圖的牆：正對鏡頭的牆＝上面，鏡頭背後＝下面
 const PL_WALL = { back: 'top', front: 'bottom', left: 'left', right: 'right' };
-const PL_KINDS = ['bed', 'wardrobe', 'sofa', 'bookshelf', 'desk', 'table', 'tvstand', 'cabinet', 'coffee', 'nightstand', 'drawer', 'chair', 'armchair', 'rug'];
+const PL_KINDS = ['bed', 'wardrobe', 'rack', 'sofa', 'bookshelf', 'desk', 'table', 'tvstand', 'cabinet', 'coffee', 'nightstand', 'drawer', 'chair', 'armchair', 'rug'];
+// 吊衣架：型錄裡沒有，用常見尺寸
+const PL_SIZE = { rack: [90, 45, 160] }, PL_NAME = { rack: '吊衣架' };
 const plClamp = (v, lo, hi, def) => (Number.isFinite(+v) && +v > 0 ? Math.min(hi, Math.max(lo, +v)) : def);
 const plR5 = v => Math.round(v / 5) * 5;
 
 // 牆上的位置（0–1，照拍照角度）→ 平面圖上那面牆的中心座標（cm）
 function plAlong(wall, pos) {
-  const { W, L } = S.room, p = plClamp(pos, 0, 1, 0.5);
+  const { W, L } = S.room, p = Number.isFinite(+pos) && pos !== null && pos !== '' ? Math.min(1, Math.max(0, +pos)) : 0.5;
   if (wall === 'left' || wall === 'right') return (1 - p) * L;    // 側牆：0＝靠鏡頭（下面），1＝靠正對的牆（上面）
   return p * W;                                                  // 正對的牆、鏡頭背後的牆：左 → 右
 }
@@ -20,10 +22,16 @@ function plOpening(o, defW, minW, maxW) {
   return { wall, pos: plR5(Math.min(len - width, Math.max(0, plAlong(wall, o.pos) - width / 2))), width };
 }
 
-// 這件家具有沒有貼著那面牆
-function plTouches(t, wall) {
-  const r = rectOf(t), { W, L } = S.room;
-  return { top: r.y <= 0.5, bottom: r.y + r.h >= L - 0.5, left: r.x <= 0.5, right: r.x + r.w >= W - 0.5 }[wall];
+// 挑跟照片差不多大的真實商品：AI 量的長邊、短邊當目標，尺寸比風格重要；沒有合適的就用一般挑法
+function plPick(kind, lo, hi) {
+  const ck = { drawer: 'nightstand' }[kind] || kind, { W, L, H } = S.room;
+  let pool = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === ck && p.h <= H - 5 && Math.max(p.w, p.d) <= Math.max(W, L));
+  if (kind === 'bed') pool = pool.filter(p => (lo >= 130 ? p.w >= 140 : p.w <= 120));
+  if (kind === 'drawer') pool = pool.filter(p => /抽屜/.test(p.desc));
+  if (kind === 'chair' || kind === 'rug' || !pool.length || !(hi > 0)) return pickProduct(kind, { double: kind === 'bed' && lo >= 130 });
+  const [tw, td] = kind === 'bed' ? [lo, 200] : [hi, lo];
+  const rel = (a, b) => Math.abs(a - b) / Math.max(30, b);
+  return pool.slice().sort((a, b) => (rel(a.w, tw) + 0.5 * rel(a.d, td) - 0.1 * styleFit(a)) - (rel(b.w, tw) + 0.5 * rel(b.d, td) - 0.1 * styleFit(b)))[0];
 }
 // 照 AI 讀到的擺設建房間；回傳放進去的、放不下的
 function applyPhotoLayout(lay) {
@@ -46,39 +54,46 @@ function applyPhotoLayout(lay) {
   S.windows = (Array.isArray(lay.windows) ? lay.windows : []).slice(0, 3)
     .map(o => ({ ...plOpening(o, 120, 60, 240), sill: 90, wh: 120, door: false }));
 
-  // 家具：用常見尺寸，靠 AI 說的那面牆、盡量放在牆的那一段；撞到或擋門就找最接近的位置
-  const list = (Array.isArray(lay.furniture) ? lay.furniture : []).filter(o => PL_KINDS.includes(o.type)).slice(0, 14)
-    .sort((a, b) => KIND_ORDER[a.type] - KIND_ORDER[b.type]);
+  // 家具：照 AI 畫的平面範圍放（中心、方向、靠哪面牆），尺寸用真實商品；撞到就找最近的空位
+  const { W, L } = S.room, fr = v => (v !== null && v !== '' && Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : 0.5);   // 0 是貼牆，不能當成沒填
+  const list = (Array.isArray(lay.furniture) ? lay.furniture : []).filter(o => PL_KINDS.includes(o.type)).slice(0, 14).map(o => {
+    const x1 = fr(o.x1), x2 = fr(o.x2), y1 = fr(o.y1), y2 = fr(o.y2);
+    // 平面圖：x 一樣左到右；y 反過來（照片的遠處＝平面圖上方）
+    return { kind: o.type, ax: Math.min(x1, x2) * W, aw: Math.abs(x2 - x1) * W, ay: (1 - Math.max(y1, y2)) * L, ah: Math.abs(y2 - y1) * L };
+  }).sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || b.aw * b.ah - a.aw * a.ah);
   S.furn = []; S.selected = null;
   const placed = [], missing = [];
   let id = Math.max(nextId, 1);
   const rand = () => 0;
   for (const o of list) {
-    const kind = o.type, double = kind === 'bed' && !!o.double;
-    const p = pickProduct(kind, { double });
-    const [w, d, h] = p ? [p.w, p.d, p.h] : FALLBACK[kind];
-    const name = kind === 'bed' ? (w >= 140 ? '雙人床' : '單人床') : ZH_NAME[kind];
+    const kind = o.kind;
+    const lo = Math.min(o.aw, o.ah), hi = Math.max(o.aw, o.ah);
+    const p = kind === 'rack' ? null : plPick(kind, lo, hi);
+    const [w, d, h] = p ? [p.w, p.d, p.h] : PL_SIZE[kind] || FALLBACK[kind];
+    const name = kind === 'bed' ? (w >= 140 ? '雙人床' : '單人床') : PL_NAME[kind] || ZH_NAME[kind];
     // 照片裡本來就有的家具：不用買（購物清單不會出現）
     const f = { id: id++, name, w, d, h, z: 0, x: 0, y: 0, rot: 0, owned: true, photo: true, ...(p ? { pid: p.url } : {}) };
-    const wall = PL_WALL[o.wall];
-    let t = null;
-    // 地毯：放房間中間（平鋪的，壓在家具下面沒關係）
-    if (kind === 'rug') t = { ...f, x: plR5((S.room.W - w) / 2), y: plR5((S.room.L - d) / 2) };
-    else if (wall) {
-      const target = plAlong(wall, o.pos), horiz = wall === 'top' || wall === 'bottom';
-      // 床：小房間多半長邊靠牆；照片看得出床頭靠牆才讓床頭靠那面牆
-      const cands = kind === 'bed' && !o.headAgainstWall
-        ? spotCandidates(f, kind, placed, rand, true).filter(c => plTouches(c.t, wall) && (horiz ? c.t.rot === 1 : c.t.rot === 0))
-        : spotCandidates(f, kind, placed, rand, true, { wall }).filter(c => backWallOf(c.t) === wall);
-      if (cands.length) {
-        const off = c => { const r = rectOf(c.t), m = horiz ? r.x + r.w / 2 : r.y + r.h / 2; return Math.abs(m - target); };
-        // 離照片的位置越近越好；前幾個裡挑不會擋到門、擋住其他家具的
-        const near = cands.sort((a, b) => (off(a) - a.s * 2) - (off(b) - b.s * 2)).slice(0, 25);
-        const base = countIssues(analyze(placed));
-        t = (near.find(c => countIssues(analyze([...placed, c.t])) <= base) || near[0]).t;
-      }
+    // 方向：家具長的那一邊對齊 AI 畫的長邊
+    const long = Math.max(w, d), wide = o.aw >= o.ah;
+    f.rot = (w === long) === wide ? 0 : 1;
+    if (Math.abs(o.aw - o.ah) < 15 && kind !== 'bed' && kind !== 'chair') {        // 差不多方的：讓背面靠最近的牆
+      const nearX = Math.min(o.ax, W - o.ax - o.aw), nearY = Math.min(o.ay, L - o.ay - o.ah);
+      f.rot = nearX < nearY ? 1 : 0;
     }
-    if (!t) t = bestSpot(f, kind, placed, rand)?.t || null;
+    const ew = f.rot ? d : w, eh = f.rot ? w : d, cx = o.ax + o.aw / 2, cy = o.ay + o.ah / 2;
+    // 靠牆：AI 畫到牆邊（或很靠近）就貼牆
+    let x = cx - ew / 2, y = cy - eh / 2;
+    if (kind === 'chair') { /* 椅子：照 AI 的位置，不貼牆 */ } else if (o.ax < W * 0.1) x = 0; else if (o.ax + o.aw > W * 0.9) x = W - ew;
+    if (kind === 'chair') { /* 同上 */ } else if (o.ay < L * 0.1) y = 0; else if (o.ay + o.ah > L * 0.9) y = L - eh;
+    x = Math.round(Math.min(W - ew, Math.max(0, x))); y = Math.round(Math.min(L - eh, Math.max(0, y)));
+    let t = { ...f, x, y };
+    const ok = c => kind === 'rug' || (!placed.some(q => collide(c, q)) && !S.doors.some(dd => blocksDoor(c, dd)));
+    if (!ok(t)) {
+      // 原位置放不下：找離照片位置最近、方向一樣優先的空位
+      const dist = c => { const r = rectOf(c.t); return Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy) + (c.t.rot === f.rot ? 0 : 40); };
+      const cands = spotCandidates(f, kind === 'rack' ? 'cabinet' : kind, placed, rand, true).sort((a, b) => dist(a) - dist(b));
+      t = cands[0]?.t || null;
+    }
     if (t) placed.push({ ...t, _kind: kind }); else missing.push(name);
   }
   nextId = Math.max(nextId, id);
@@ -125,7 +140,9 @@ async function photoToPlan(text, btn) {
     $('#needText').value = text;
     showView('plan');
     if (text) runPendingNeeds(text);
-    showPhotoNote(`這是照照片推測的擺法（放了 ${count} 件照片裡的家具，標成「照片裡有」，不會出現在購物清單）。`
+    // 3D 從照片的角度看，比較好對照
+    if (typeof Room3D !== 'undefined' && Room3D?.ok) setTimeout(() => { Room3D.resize(); Room3D.setPose(Room3D.frontPose()); }, 80);
+    showPhotoNote(`這是照照片推測的擺法（3D 已經轉到跟照片差不多的角度）（放了 ${count} 件照片裡的家具，標成「照片裡有」，不會出現在購物清單）。`
       + `<b>請確認房間尺寸</b>（上面「換房間類型」可以改），位置不對可以直接拖。${missing.length ? `放不下：${esc(missing.join('、'))}。` : ''}`
       + (countIssues(analyze()) ? '標紅的地方可能是房間尺寸估得不準，先改尺寸再拖一下就好。' : ''));
   } catch (e) {
