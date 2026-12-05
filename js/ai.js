@@ -24,6 +24,7 @@ const STYLES = [
 ];
 let modeId = 'style', roomTypeId = 'yafang', styleIdx = 0;
 let photoFile = null, photo = null;   // photo = { blob, b64, w, h }
+let PHOTO_REF = null;                  // 從照片讀出來的 { wall, floor, bright, warm }，效果圖用
 let planShot = null;                  // 「照我的擺法」用的 3D 參考圖
 let afterSrc = null, afterIsMock = false;
 let serverReady = false;
@@ -108,6 +109,7 @@ async function updateModeUI() {
     ? '用「規劃擺放」3D 裡排好的房間：選個風格讓 AI 畫一張氛圍圖，下面列出每件家具對應的實際商品和總價。'
     : '拍一張現在的房間，選一個風格，AI 會畫出改造後的樣子。';
   $('#modeStep').hidden = isPlan;
+  applyPhotoTo3D();
   $('#roomStep').hidden = isPlan;          // 3D 那邊已經選過雅房／套房
   $('#toPhoto').hidden = !isPlan;
   $('#genImg').textContent = isPlan ? '產生效果圖' : '產生改造圖';
@@ -183,11 +185,83 @@ async function prepPhoto() {
     c.getContext('2d').drawImage(bmp, 0, 0, w, h);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
     photo = { blob, b64: await blobToB64(blob), w, h };
+    PHOTO_REF = readPhotoColors(c);
+    applyPhotoTo3D();
+    if (modeId === 'plan') { updateModeUI(); return; }   // 重拍 3D（牆面、地板換色了）
     $('#photoInfo').textContent = `原始 ${bmp.width}×${bmp.height}（${kb(photoFile.size)} KB），壓縮後 ${w}×${h}（${kb(blob.size)} KB），少傳了 ${Math.max(0, 100 - blob.size / photoFile.size * 100).toFixed(0)}%。`;
     renderCompare();
   } catch {
     $('#photoInfo').textContent = '這張照片讀不進來，請換一張 JPG 或 PNG。';
   }
+}
+/* ---------- 讀照片：牆面、地板的顏色和光線 ----------
+   牆面：照片中上段（去掉太亮的窗戶、太暗的陰影）取中間值；地板：最下面一段的中間；光線：整體亮度和冷暖 */
+function readPhotoColors(src) {
+  const N = 64, c = document.createElement('canvas'); c.width = N; c.height = N;
+  const g = c.getContext('2d'); g.drawImage(src, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N).data;
+  const px = (x0, x1, y0, y1) => {
+    const out = [];
+    for (let y = Math.floor(y0 * N); y < y1 * N; y++) for (let x = Math.floor(x0 * N); x < x1 * N; x++) {
+      const i = (y * N + x) * 4; out.push([d[i], d[i + 1], d[i + 2]]);
+    }
+    return out;
+  };
+  const lum = ([r, g2, b]) => 0.299 * r + 0.587 * g2 + 0.114 * b;
+  const median = arr => {
+    if (!arr.length) return null;
+    const s = arr.slice().sort((a, b) => lum(a) - lum(b)), mid = s.slice(Math.floor(s.length * 0.3), Math.ceil(s.length * 0.7));
+    return [0, 1, 2].map(k => Math.round(mid.reduce((t, p) => t + p[k], 0) / mid.length));
+  };
+  const hex = c3 => '#' + c3.map(v => v.toString(16).padStart(2, '0')).join('');
+  const wallPx = px(0, 1, 0.1, 0.5).filter(p => lum(p) < 245 && lum(p) > 50);
+  const floorPx = px(0.2, 0.8, 0.82, 1);
+  const all = px(0, 1, 0, 1);
+  const avg = k => all.reduce((t, p) => t + p[k], 0) / all.length;
+  const L = all.reduce((t, p) => t + lum(p), 0) / all.length, warm = avg(0) - avg(2);
+  return {
+    wall: hex(median(wallPx.length > 50 ? wallPx : px(0, 1, 0.1, 0.5))), floor: hex(median(floorPx)),
+    bright: L > 165 ? '明亮' : L > 110 ? '普通' : '偏暗', warm: warm > 18 ? '偏暖（黃光）' : warm < -6 ? '偏冷（白光）' : '中性',
+    brightEn: L > 165 ? 'bright' : L > 110 ? 'moderate' : 'dim', warmEn: warm > 18 ? 'warm yellowish' : warm < -6 ? 'cool white' : 'neutral',
+  };
+}
+// 顏色取個大概的中文名字
+function colorName(h) {
+  const n = parseInt(h.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, sat = mx - mn;
+  if (sat < 18) return l > 215 ? '白色' : l > 170 ? '淺灰' : l > 110 ? '灰色' : '深灰';
+  if (r >= g && g >= b) return l > 200 ? '米白' : l > 160 ? (sat > 50 ? '淺木色' : '米色') : l > 100 ? '木色' : '深木色';
+  if (g >= r && g >= b) return l > 170 ? '淺綠' : '綠色';
+  if (b >= r && b >= g) return l > 170 ? '淺藍' : '藍色';
+  return l > 170 ? '淺粉' : '紅棕色';
+}
+// 照片的牆面、地板顏色套到 3D（可以關掉），並說明這張照片具體會被拿來做什麼
+function applyPhotoTo3D() {
+  const on = modeId === 'plan' && PHOTO_REF && $('#photoTo3D')?.checked !== false;
+  window.Room3D?.setRoomColors?.(on ? { wall: PHOTO_REF.wall, floor: PHOTO_REF.floor } : null);
+  renderPhotoUse();
+}
+function renderPhotoUse() {
+  const box = $('#photoUse');
+  if (modeId !== 'plan' || !PHOTO_REF) { box.hidden = true; return; }
+  const r = PHOTO_REF, sw = c => `<i class="sw" style="background:${c}"></i>`;
+  const on = $('#photoTo3D')?.checked !== false;
+  box.hidden = false;
+  box.innerHTML = `
+    <p class="pu-title">從這張照片讀到的</p>
+    <ul>
+      <li>${sw(r.wall)}牆面：<b>${colorName(r.wall)}</b> <span class="dim">${r.wall}</span></li>
+      <li>${sw(r.floor)}地板：<b>${colorName(r.floor)}</b> <span class="dim">${r.floor}</span></li>
+      <li><i class="sw sun"></i>光線：<b>${r.bright}、${r.warm}</b></li>
+    </ul>
+    <p class="pu-title">具體會改變的地方</p>
+    <ol>
+      <li><b>3D 的牆和地板</b>換成照片的顏色${on ? '（已套用，上面的縮圖和「規劃擺放」的 3D 都看得到）' : '（目前關閉）'}。</li>
+      <li><b>生成效果圖時</b>，照片會一起傳給 AI，並明確告訴它：牆面約 ${r.wall}、地板約 ${r.floor}、光線${r.bright}${r.warm}，窗外景色也照照片畫。</li>
+      <li><b>不會改的</b>：家具的位置、大小、方向還是照 3D；家具的款式照你選的風格。</li>
+    </ol>
+    <label class="check"><input type="checkbox" id="photoTo3D" ${on ? 'checked' : ''}>3D 的牆面、地板用照片的顏色</label>
+    <button class="link-btn" id="photoRemove">移除照片</button>`;
 }
 const blobToB64 = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(b); });
 
@@ -278,7 +352,7 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
       `Turn this model into a photorealistic interior rendering in ${st.en}, from exactly the same camera angle and with the same cut-away dollhouse framing, so the rendering lines up with the model when they are overlaid.`,
       'Replace each coloured object with the real furniture it stands for, occupying the same footprint. Wall-mounted items stay mounted on the wall at their height. Empty floor in the model must stay empty floor. Only small decor such as plants, cushions, books and small lamps may be added.',
       'Windows are the light blue panels and doors are the brown panels or gaps in the low near walls; keep them exactly where they are.',
-      hasPhotoRef ? 'The second image is a photo of the real room: match its wall colour, flooring, window view and natural light where it suits the chosen style.' : '',
+      hasPhotoRef ? `The second image is a photo of the real room: match its wall colour, flooring, window view and natural light.${PHOTO_REF ? ` Measured from that photo: the walls are about ${PHOTO_REF.wall}, the floor is about ${PHOTO_REF.floor}, and the light is ${PHOTO_REF.brightEn} and ${PHOTO_REF.warmEn}. Use these wall and floor colours instead of the style's default ones; the furniture follows the chosen style.` : ''}` : '',
       hasAngleRef ? 'The last image is an earlier rendering of this same room seen from a different corner. Keep exactly the same furniture designs, materials, colours, rug, plants and decor as in that rendering, so both views clearly show the same room; only the camera position changes, following the block model.' : '',
       realism, describeLayoutForAI(has3D() ? Room3D.viewInfo() : null)],
   }[modeId];
@@ -366,6 +440,12 @@ function bindAI() {
   };
   const takeFile = f => { photoFile = f; if (modeId !== 'plan') afterSrc = null; prepPhoto(); };
   $('#photo').onchange = e => e.target.files[0] && takeFile(e.target.files[0]);
+  $('#photoUse').addEventListener('change', e => { if (e.target.id === 'photoTo3D') { applyPhotoTo3D(); updateModeUI(); } });
+  $('#photoUse').addEventListener('click', e => {
+    if (e.target.id !== 'photoRemove') return;
+    photoFile = photo = PHOTO_REF = null; $('#photo').value = ''; $('#photoInfo').textContent = '';
+    applyPhotoTo3D(); updateModeUI(); toast('已移除照片，3D 回到風格的顏色');
+  });
   const dz = $('#dropzone');
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));

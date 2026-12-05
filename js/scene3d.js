@@ -98,14 +98,17 @@ function init() {
     { woodLight: '#ECEDEE', woodMid: '#B9BDC1', woodDark: '#3A3D40', white: '#FAFAFA', cream: '#E6E7E8', fabric: '#9EA3A8', fabricSoft: '#B8BCC0', blanket: '#5E6368', accent: '#2F3337', wall: '#F2F2F1', floor: '#E4E0DA', rugA: '#C9CBCD', rugB: '#DCDDDE', metal: '#3A3D40', doorWood: '#E2E3E4', frame: '#3A3D40' },
     { woodLight: '#9A6640', woodMid: '#7A4B2A', woodDark: '#5A361E', white: '#F1E8D8', cream: '#E9DCC0', fabric: '#D9A441', fabricSoft: '#E2B65A', blanket: '#2F6F6A', accent: '#2F6F6A', wall: '#EFE6D6', floor: '#C89A6B', rugA: '#B5653A', rugB: '#D9A441', metal: '#B08D57', doorWood: '#7A4B2A', frame: '#5A361E' },
   ];
-  let themeIdx = -1;
+  let themeIdx = -1, roomColors = null;
   function setTheme(i) {
     const t = THEMES[i] || THEMES[0];
     themeIdx = i;
     for (const k in t) if (MAT[k]) MAT[k].color.set(t[k]);
     floorMat.color.set(t.floor);
+    if (roomColors) { MAT.wall.color.set(roomColors.wall); floorMat.color.set(roomColors.floor); }   // 照片的牆面、地板
     dirty = true;
   }
+  // 用真實房間照片的牆面、地板顏色（null = 回到風格的顏色）
+  function setRoomColors(c) { roomColors = c; setTheme(themeIdx < 0 ? 0 : themeIdx); }
 
   /* ---------- 小工具：方塊（y 是底部高度）、圓柱 ---------- */
   function box(w, h, d, mat, x = 0, y = 0, z = 0, r = 0) {
@@ -808,5 +811,5 @@ function init() {
   })();
 
   setTheme(typeof styleIdx === 'number' ? styleIdx : 0);
-  window.Room3D = { ok: true, update, snapshot, viewInfo, getPose, setPose, poseKey, cornerPose, clearGhost, focusSelected, resize, setTheme, setHold };
+  window.Room3D = { ok: true, update, snapshot, viewInfo, getPose, setPose, poseKey, cornerPose, clearGhost, focusSelected, resize, setTheme, setHold, setRoomColors };
 }

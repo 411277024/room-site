@@ -716,3 +716,13 @@ body.modal-open { overflow: hidden; }
 
 .budget-tag { display: inline-block; width: fit-content; font-size: 11px; color: #fff; background: #4f7a5a; padding: 1px 6px; margin-bottom: 4px; }
 .prod .budget-tag { align-self: flex-start; width: auto; }
+
+/* 效果圖：照片讀到的顏色、具體改變 */
+.photo-use { border: 1px solid var(--line, #d9d4ca); background: var(--paper, #FBFAF7); padding: 14px 16px; margin-top: 10px; font-size: 14px; line-height: 1.7; }
+.photo-use .pu-title { font-weight: 700; margin: 0 0 4px; }
+.photo-use .pu-title + ul, .photo-use ol { margin: 0 0 10px; }
+.photo-use ul { list-style: none; padding: 0; }
+.photo-use ol { padding-left: 20px; }
+.photo-use .sw { display: inline-block; width: 14px; height: 14px; border: 1px solid rgba(0,0,0,.2); vertical-align: -2px; margin-right: 6px; }
+.photo-use .sw.sun { background: radial-gradient(circle, #F5C86A 40%, #F9E7B8 70%); border-radius: 50%; }
+.photo-use .link-btn { margin-left: 12px; }
