@@ -753,3 +753,7 @@ body.modal-open { overflow: hidden; }
 .photo-scope { margin: 0 0 18px; padding: 12px 14px; border-left: 3px solid var(--accent); background: var(--paper); font-size: 14px; line-height: 1.7; }
 .photo-scope p { margin: 0 0 4px; }
 .photo-scope .ghost-btn { margin-top: 6px; }
+
+/* 照片 → 3D：推測的擺法，提醒確認 */
+.photo-note { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--paper); border-radius: var(--radius-m); line-height: 1.6; }
+.photo-note .link-btn { margin-left: 8px; }

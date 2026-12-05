@@ -16,6 +16,7 @@ const OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_BASE = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
 const MAX_BODY = 20 * 1024 * 1024;          // 上傳上限 20 MB（最多 4 張圖）
 const MODEL_NAME = /^[\w.\-:]{1,64}$/;       // 模型名稱只允許安全字元
+const VISION_MODEL = process.env.VISION_MODEL || 'gpt-4.1-mini';   // 看照片裡的擺設用（便宜、看圖夠用）
 
 /* ---------- 讀取 .env（不用另外裝 dotenv） ---------- */
 function loadEnv(file) {
@@ -152,6 +153,39 @@ async function suggest(req, res) {
   send(res, 200, { text: data.choices?.[0]?.message?.content || '', openaiMs, upstreamBytes: Buffer.byteLength(text), usage: data.usage || null });
 }
 
+/* ---------- API：看照片裡的擺設（照片換風格 → 規劃擺放時，3D 先照照片排） ----------
+   回傳 JSON：房間大概大小、門窗和家具靠哪面牆、在牆的哪一段（用拍照的角度描述，前端再換成平面圖的牆） */
+const ANALYZE_PROMPT = `You are looking at a photo of a small rented room in Taiwan. Describe its layout as JSON so it can be rebuilt as a simple floor plan.
+Use the camera's point of view for walls: "back" = the wall facing the camera, "left" and "right" = the side walls, "front" = the wall behind the camera (not visible).
+For each item give "pos": where its centre is along that wall, from 0 to 1. On the back wall 0 = left end, 1 = right end. On the left and right walls 0 = nearest the camera, 1 = farthest from the camera (next to the back wall).
+Only list what you can actually see. Use these furniture types only: bed, desk, chair, wardrobe, bookshelf, nightstand, cabinet, drawer, sofa, armchair, tvstand, table, coffee, rug, mirror.
+Return exactly this shape:
+{"roomWidthCm": number (left wall to right wall, a guess, usually 250-400), "roomLengthCm": number (front to back, a guess, usually 250-450), "hasOwnBathroom": boolean,
+ "doors": [{"wall": "back|left|right|front", "pos": 0-1, "widthCm": number}],
+ "windows": [{"wall": "back|left|right|front", "pos": 0-1, "widthCm": number}],
+ "furniture": [{"type": "...", "wall": "back|left|right|none", "pos": 0-1, "double": boolean (beds only: true if 150 cm or wider), "headAgainstWall": boolean (beds only: true if the headboard touches that wall, false if the long side runs along it)}]}`;
+async function analyze(req, res) {
+  requireKey();
+  rateLimit(req, 'vision', 10);
+  const { image } = await readJson(req);
+  if (!image || typeof image !== 'string') throw httpError(400, '缺少照片');
+  const t0 = Date.now();
+  const r = await fetch(`${OPENAI_BASE}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: VISION_MODEL, response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: [{ type: 'text', text: ANALYZE_PROMPT }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}`, detail: 'low' } }] }],
+    }),
+  });
+  const text = await r.text();
+  const openaiMs = Date.now() - t0;
+  if (!r.ok) throw httpError(r.status, explainOpenAIError(r.status, text));
+  let layout;
+  try { layout = JSON.parse(JSON.parse(text).choices?.[0]?.message?.content || '{}'); } catch { throw httpError(502, 'AI 回傳的格式看不懂，請再試一次'); }
+  send(res, 200, { layout, openaiMs, model: VISION_MODEL });
+}
+
 /* ---------- 路由 ---------- */
 const server = http.createServer(async (req, res) => {
   const route = `${req.method} ${req.url.split('?')[0]}`;
@@ -159,6 +193,7 @@ const server = http.createServer(async (req, res) => {
     if (route === 'GET /api/health') return send(res, 200, { ok: true, hasKey: Boolean(OPENAI_KEY) });
     if (route === 'POST /api/redesign') return await redesign(req, res);
     if (route === 'POST /api/suggest') return await suggest(req, res);
+    if (route === 'POST /api/analyze') return await analyze(req, res);
     if (req.method === 'GET') return serveStatic(req, res);
     send(res, 405, { error: '不支援這種請求' });
   } catch (err) {

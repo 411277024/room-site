@@ -606,7 +606,7 @@ function renderList(A) {
   $('#furnList').innerHTML = S.furn.map(f => {
     const is = A.issues[f.id], sel = f.id === S.selected;
     return `<li class="fitem ${sel ? 'is-sel' : ''} ${is.length ? 'is-bad' : ''} ${isHanging(f) ? 'is-hang' : ''}" data-id="${f.id}">
-      <button class="fhead" data-act="sel" aria-expanded="${sel}"><span class="fdot"></span><span class="fname">${esc(f.name)}${f.owned ? '<span class="owned-tag">房東附</span>' : ''}</span>
+      <button class="fhead" data-act="sel" aria-expanded="${sel}"><span class="fdot"></span><span class="fname">${esc(f.name)}${f.owned ? `<span class="owned-tag">${f.photo ? '照片裡有' : '房東附'}</span>` : ''}</span>
         <span class="fdim">${f.fixed ? '房間結構・' : ''}${f.w}×${f.d}${f.fixed ? '' : `×${f.h}`}${isHanging(f) ? `，離地 ${zOf(f)}` : ''}</span></button>
       ${is.length ? `<ul class="fissues">${is.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${sel ? `<div class="fedit">
@@ -617,7 +617,7 @@ function renderList(A) {
           <label class="field">離地<input type="number" min="0" data-k="z" value="${zOf(f)}"></label>
         </div>
         <p class="note">離地：家具底部離地板幾公分。放在地上填 0，吊櫃、層板這類裝在牆上的才需要填。</p>
-        ${f.fixed ? '' : `<label class="check owned-check"><input type="checkbox" data-owned ${f.owned ? 'checked' : ''}>房東附的（不用買、幫我挑家具不會換掉它）</label>`}
+        ${f.fixed ? '' : `<label class="check owned-check"><input type="checkbox" data-owned ${f.owned ? 'checked' : ''}>${f.photo ? '已經有了' : '房東附的'}（不用買、幫我挑家具不會換掉它）</label>`}
         <div class="actions"><button class="btn secondary" data-act="rot">旋轉 90°</button><button class="btn danger" data-act="del">移除</button></div>
       </div>` : ''}
     </li>`;

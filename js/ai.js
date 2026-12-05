@@ -586,11 +586,8 @@ function bindAI() {
   $('#extraToPlan').onclick = () => {
     // 地板、牆面、燈光這類裝飾字拿掉，只把要加的家具帶過去（不然「燈光」會被當成要加一盞燈）
     const text = DECOR.reduce((t, d) => t.replace(new RegExp(d.re.source, 'g'), ''), $('#extra').value).replace(/^[，,、\s]+|[，,、\s]+$/g, '').trim();
-    $('#needText').value = text;
-    showView('plan');
-    // 還沒選房間：先選房間，選好再加（不然加完又被選房間的設定蓋掉）
-    if (!S.roomType) { PENDING_NEEDS = text; return; }
-    runPendingNeeds(text);
+    // 有照片：3D 先照照片的擺設排，再把要加的放進去（photolayout.js）
+    photoToPlan(text, $('#extraToPlan'));
   };
   $('#genAll').onclick = generateAllAngles;
   $('#compare').addEventListener('click', e => { if (e.target.closest('[data-gen-here]')) generateImage(); });
