@@ -421,7 +421,9 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
       realism, describeLayoutForAI(has3D() ? Room3D.viewInfo() : null)],
   }[modeId];
   // 風格要一眼看得出來，不要每種都畫成一樣的米色木頭風
-  const distinct = modeId === 'plan' ? '' : `The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it. If the existing furniture colour clashes with the style, it may be shown refinished in a style-appropriate colour (as with removable contact paper).`;
+  const distinct = modeId === 'plan'
+    ? 'The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it.'
+    : `The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it. If the existing furniture colour clashes with the style, it may be shown refinished in a style-appropriate colour (as with removable contact paper).`;
   return [...p, distinct, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
 }
 
