@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showView('look');
   };
 
-  bindPlan(); bindAI(); bindLog(); bindArrange(); bindShop(); bindRooms();
+  bindPlan(); bindAI(); bindLog(); bindArrange(); bindShop(); bindRooms(); bindKit();
   renderOpenings(); renderPresets(); renderModes(); renderRoomTypes(); renderStyles(); renderPlanStyles(); renderCompare(); renderLog();
   // 3D 左下角的風格按鈕：和「換風格」頁共用
   $('#styleTools').onclick = e => { const b = e.target.closest('[data-i]'); if (b) setStyle(+b.dataset.i); };

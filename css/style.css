@@ -745,3 +745,4 @@ body.modal-open { overflow: hidden; }
 .save-plan ol, .save-soft ul { margin: 6px 0 8px; padding-left: 20px; }
 .save-plan li { margin-bottom: 8px; }
 .save-box a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.kit-wrap a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 3px; }

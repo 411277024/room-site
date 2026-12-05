@@ -84,6 +84,7 @@ function setStyle(i) {
   renderPlanStyles();
   window.Room3D?.setTheme(i);
   if (typeof renderShop === 'function') renderShop();
+  if (typeof renderKit === 'function') renderKit();
   if (modeId === 'plan') updateModeUI();
 }
 function renderPlanStyles() {
@@ -110,6 +111,7 @@ async function updateModeUI() {
     : '拍一張現在的房間，選一個風格，AI 會畫出改造後的樣子。';
   $('#modeStep').hidden = isPlan;
   applyPhotoTo3D();
+  if (typeof renderKit === 'function') renderKit();
   $('#roomStep').hidden = isPlan;          // 3D 那邊已經選過雅房／套房
   $('#toPhoto').hidden = !isPlan;
   $('#genImg').textContent = isPlan ? '產生效果圖' : '產生改造圖';
@@ -417,7 +419,7 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
       hasAngleRef ? 'The last image is an earlier rendering of this same room seen from a different corner. Keep exactly the same furniture designs, materials, colours, rug, plants and decor as in that rendering, so both views clearly show the same room; only the camera position changes, following the block model.' : '',
       realism, describeLayoutForAI(has3D() ? Room3D.viewInfo() : null)],
   }[modeId];
-  return [...p, decorPrompt(), userReq].filter(Boolean).join(' ');
+  return [...p, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
 }
 
 /* ---------- 產生改造圖 ---------- */
@@ -450,6 +452,10 @@ async function generateImage() {
     if (r.openaiMs != null) parts.push(`其中 OpenAI 處理 ${(r.openaiMs / 1000).toFixed(1)} 秒`);
     const changed = DECOR.filter(d => DECOR_SEL[d.id]).map(d => `${d.zh}換成${DECOR_SEL[d.id].zh}`);
     if (changed.length) parts.push(`這次照你的要求改了：${changed.join('、')}`);
+    if (modeId !== 'plan' && typeof kitPlan === 'function') {
+      const kit = kitPlan(+($('#photoBudget').value || 0)).now;
+      if (kit.length) parts.push(`這張圖照下面的購物清單改了：${kit.map(k => `${k.zh}（${k.how}）`).join('、')}`);
+    }
     parts.push(`上傳 ${kb(r.up)} KB、下載 ${kb(r.down)} KB。拖曳中間的把手比較前後。`);
     $('#afterCap').textContent = parts.join('，') + (modeId === 'plan' ? '這是氛圍參考圖：AI 會自由發揮家具的樣子和位置，只用來看整體配色和感覺。實際怎麼擺請看「規劃擺放」的 3D，要買什麼看下面的實際商品。' : '');
     if (key) { RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: $('#afterCap').textContent, pose: has3D() ? Room3D.getPose() : null }); renderShots(); }

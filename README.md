@@ -55,6 +55,7 @@ API Key 只放在伺服器的 `.env` 檔裡，瀏覽器拿不到。
 | `js/arrange.js` | 幫我挑家具（依房間類型、大小、風格挑 IKEA 商品）、幫我排（演算法排出 3 種方案） |
 | `js/shop.js`、`js/catalog-data.js` | 購物清單：推薦實際商品、套用商品尺寸、預估總價；商品資料（IKEA 台灣官網，121 件） |
 | `js/budget.js`、`js/budget-data.js` | 小資省錢版（便宜的替代做法）和軟裝建議；替代品資料（IKEA 台灣官網） |
+| `js/photokit.js` | 照片換風格的購物清單：依風格列出租屋做得到的改法，依預算排先後，同一份清單也交給 AI 生成 |
 | `tools/` | 抓取 IKEA 商品資料的程式（遵守 robots.txt） |
 | `js/log.js` | 記錄每次呼叫的傳輸量與時間，匯出 CSV |
 | `js/util.js`、`js/main.js` | 共用工具、初始化 |
