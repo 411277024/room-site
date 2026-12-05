@@ -11,63 +11,69 @@ const catPick = (kind, test) => (typeof CATALOG !== 'undefined' ? CATALOG.items 
 // 每個風格的改法：zh 項目、how 做法、pick 真實商品（沒有就用 est 估價）、en 給 AI 的描述
 const STYLE_KIT = [
   [ // 日式無印
+    // 家具換色排第一：面積大、最有感（使用者覺得最重要）
+    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼淺橡木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 淺橡木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable light oak wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '寢具', how: '白色或米色棉麻床包組', est: [500, 1200], q: '棉麻 床包組 米白', en: 'white and beige cotton-linen bedding' },
     { zh: '窗簾', how: '淺米色亞麻感窗簾＋伸縮桿', pick: () => budPick('curtain'), en: 'light beige linen-look curtains' },
     { zh: '地毯', how: '自然色平織地毯', pick: () => catPick('rug'), en: 'a natural-colour flat-woven rug' },
     { zh: '燈光', how: '暖黃光落地燈，關掉天花板的燈', pick: () => budPick('lamp'), en: 'warm light from a slim floor lamp' },
     { zh: '收納', how: '白色收納盒統一顏色，桌面清空', pick: () => budPick('box'), en: 'uniform white storage boxes and clear surfaces' },
     { zh: '植物', how: '一兩盆小綠植', est: [300, 600], q: '黃金葛 小盆栽', en: 'one or two small green plants' },
-    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼淺橡木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 淺橡木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable light oak wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '椅子', how: '原本的椅子加米白色坐墊或椅套，不用換椅子', est: [200, 500], q: '椅墊 椅套 米白色', en: 'the existing chair kept, with a oatmeal linen seat cushion or slipcover' },
   ],
   [ // 北歐風：冷白＋淺灰，霧藍／鼠尾草綠點綴，黑色細節
+    // 家具換色排第一：面積大、最有感（使用者覺得最重要）
+    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼白色或淺橡木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 白色', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable white or pale oak wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '寢具', how: '純白＋淺灰床包，加一條霧藍或鼠尾草綠的毯子', est: [600, 1300], q: '北歐 床包組 淺灰', en: 'crisp white and light grey bedding with a dusty blue throw' },
     { zh: '掛畫', how: '黑框幾何／抽象海報＋無痕掛勾', est: [200, 500], q: '北歐 黑框 掛畫', en: 'black-framed abstract graphic prints' },
     { zh: '抱枕', how: '霧藍、灰色幾何圖案抱枕', pick: () => budPick('cushion'), n: 2, en: 'dusty blue and grey geometric cushions' },
     { zh: '地毯', how: '白灰色圖案地毯', pick: () => catPick('rug'), en: 'a white and grey patterned rug' },
     { zh: '植物', how: '一盆大型綠植放角落', est: [800, 1500], q: '龜背芋 盆栽', en: 'a large leafy plant in the corner' },
     { zh: '燈光', how: '白色或黑色金屬落地燈', pick: () => budPick('lamp'), en: 'a white or black metal floor lamp' },
-    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼白色或淺橡木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 白色', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable white or pale oak wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '椅子', how: '原本的椅子加淺灰色坐墊或椅套，不用換椅子', est: [200, 500], q: '椅墊 椅套 淺灰色', en: 'the existing chair kept, with a light grey seat cushion or slipcover' },
   ],
   [ // 韓系奶油
+    // 家具換色排第一：面積大、最有感（使用者覺得最重要）
+    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼奶油白的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 奶油白', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable cream white contact paper, keeping exactly the same shapes' },
     { zh: '寢具', how: '奶油色泡泡紗或華夫格床包', est: [600, 1300], q: '奶油色 泡泡紗 床包組', en: 'cream seersucker or waffle bedding' },
     { zh: '毯子', how: '淺米色毯子蓋床尾', pick: () => budPick('throw', p => /米/.test(p.desc)) || budPick('throw'), en: 'a light beige throw on the bed' },
     { zh: '鏡子', how: '拱形落地鏡（靠牆放，不用釘）', est: [500, 1000], q: '拱形 落地鏡', en: 'an arched full-length mirror leaning on the wall' },
     { zh: '燈光', how: '電池式燈串，繞床頭', pick: () => budPick('lights'), en: 'warm fairy lights around the headboard' },
     { zh: '抱枕', how: '奶白色抱枕', pick: () => budPick('cushion'), n: 2, en: 'cream white cushions' },
     { zh: '窗簾', how: '奶白色窗簾', pick: () => budPick('curtain'), en: 'cream white curtains' },
-    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼奶油白的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 奶油白', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable cream white contact paper, keeping exactly the same shapes' },
     { zh: '椅子', how: '原本的椅子加奶油色泡泡紗坐墊或椅套，不用換椅子', est: [200, 500], q: '椅墊 椅套 奶油色', en: 'the existing chair kept, with a cream seersucker seat cushion or slipcover' },
   ],
   [ // 工業風
+    // 家具換色排第一：面積大、最有感（使用者覺得最重要）
+    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼深色木紋或黑色的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 深色木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable dark wood-grain or matte black contact paper, keeping exactly the same shapes' },
     { zh: '寢具', how: '深灰色床包＋咖啡色毯子', est: [600, 1300], q: '深灰 床包組', en: 'dark grey bedding with a brown throw' },
     { zh: '燈光', how: '黑色落地燈換愛迪生燈泡', pick: () => budPick('lamp'), en: 'a black floor lamp with an exposed Edison bulb' },
     { zh: '牆面', how: '磚紋可撕壁紙，只貼床頭那面', est: [500, 900], q: '磚紋 可撕 壁紙', en: 'brick-pattern wallpaper on the wall behind the bed' },
     { zh: '收納', how: '黑色鐵架（落地，不用釘）', est: [500, 900], q: '黑色 鐵架 層架', en: 'a black metal shelving unit' },
     { zh: '抱枕', how: '咖啡色、皮革感抱枕', pick: () => budPick('cushion'), n: 2, en: 'brown leather-look cushions' },
     { zh: '地毯', how: '深色平織地毯', pick: () => catPick('rug'), en: 'a dark flat-woven rug' },
-    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼深色木紋或黑色的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 深色木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable dark wood-grain or matte black contact paper, keeping exactly the same shapes' },
     { zh: '椅子', how: '原本的椅子加咖啡色皮革感坐墊或椅套，不用換椅子', est: [200, 500], q: '椅墊 椅套 咖啡色', en: 'the existing chair kept, with a brown leather-look seat cushion or slipcover' },
   ],
   [ // 現代簡約：白、冷灰、炭黑，高對比
+    // 家具換色排第一：面積大、最有感（使用者覺得最重要）
+    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼霧白或淺灰的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 霧白', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable matte white or light grey contact paper, keeping exactly the same shapes' },
     { zh: '寢具', how: '白＋炭灰素面床包（不要圖案、不要流蘇毯）', est: [500, 1200], q: '素色 床包組 炭灰', en: 'plain white and charcoal grey bedding, no throw' },
     { zh: '收納', how: '收納盒統一成灰白色，桌面、地面清空', pick: () => budPick('box'), n: 2, en: 'uniform grey and white storage boxes, clear surfaces and floor' },
     { zh: '燈光', how: '黑色細桿落地燈', pick: () => budPick('lamp'), en: 'a slim black floor lamp' },
     { zh: '窗簾', how: '淺灰色素面窗簾', pick: () => budPick('curtain'), en: 'plain light grey curtains' },
     { zh: '掛畫', how: '一幅大的黑白掛畫', est: [300, 700], q: '黑白 掛畫 大幅', en: 'one large black-and-white framed print' },
     { zh: '地毯', how: '灰色素面短毛地毯', pick: () => catPick('rug'), en: 'a plain grey low-pile rug' },
-    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼霧白或淺灰的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 霧白', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable matte white or light grey contact paper, keeping exactly the same shapes' },
     { zh: '椅子', how: '原本的椅子加炭灰色坐墊或椅套，不用換椅子', est: [200, 500], q: '椅墊 椅套 炭灰色', en: 'the existing chair kept, with a charcoal grey seat cushion or slipcover' },
   ],
   [ // 復古中古
+    // 家具換色排第一：面積大、最有感（使用者覺得最重要）
+    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼胡桃木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 胡桃木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable walnut wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '抱枕', how: '芥末黃、孔雀綠抱枕', pick: () => budPick('cushion'), n: 2, en: 'mustard yellow and teal cushions' },
     { zh: '寢具', how: '深綠或芥末黃床包', est: [600, 1300], q: '芥末黃 床包組', en: 'deep green or mustard bedding' },
     { zh: '地毯', how: '幾何圖案地毯', pick: () => catPick('rug'), en: 'a geometric-pattern rug' },
     { zh: '燈光', how: '球形燈罩檯燈', est: [500, 1000], q: '球形 檯燈 復古', en: 'a globe table lamp' },
     { zh: '掛畫', how: '復古海報＋無痕掛勾', est: [200, 500], q: '復古 海報', en: 'vintage posters' },
     { zh: '植物', how: '一盆中型綠植', est: [400, 800], q: '室內 盆栽', en: 'a medium green plant' },
-    { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼胡桃木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 胡桃木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable walnut wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '椅子', how: '原本的椅子加芥末黃或孔雀綠坐墊或椅套，不用換椅子', est: [200, 500], q: '椅墊 椅套 芥末黃', en: 'the existing chair kept, with a mustard yellow or teal seat cushion or slipcover' },
   ],
 ];
