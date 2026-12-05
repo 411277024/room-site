@@ -40,7 +40,7 @@ function furnKind(f) {
 
 // 放的順序：主角先放，跟著主角的（床頭櫃、椅子、茶几）後放，地毯最後
 const KIND_ORDER = { bed: 0, wardrobe: 1, sofa: 2, bookshelf: 3, desk: 4, vanity: 4, table: 4, tvstand: 5, cabinet: 6, mirror: 7, generic: 7, plant: 8, coffee: 8.6, nightstand: 9, drawer: 9.2, chair: 9.4, armchair: 9.5, sidetable: 9.6, lamp: 9.8, tv: 10, wallshelf: 10, ac: 10, rug: 11 };
-const MUST_WALL = new Set(['wardrobe', 'bookshelf', 'cabinet', 'drawer', 'tvstand']);
+const MUST_WALL = new Set(['wardrobe', 'bookshelf', 'cabinet', 'drawer', 'tvstand', 'sofa', 'armchair', 'desk']);
 const WALL_LOVER = new Set(['drawer', 'bed', 'wardrobe', 'bookshelf', 'desk', 'vanity', 'tvstand', 'cabinet', 'mirror', 'sofa', 'nightstand', 'tv', 'wallshelf', 'ac', 'lamp', 'plant']);
 
 const seeded = seed => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -246,6 +246,7 @@ function spotScore(t, kind, placed) {
       break;
     }
     case 'mirror': { const wd = nearest(['wardrobe']); if (wd) pull(centerOf(rectOf(wd)), 4, 40); break; }
+    case 'plant': { if (touch >= 2) s += 8; break; }     // 盆栽放角落，不要擋在家具前面
     case 'ac': { if (placed.some(o => o._kind === 'wardrobe' && overlap(rectOf(o), r))) s -= 3; break; }
   }
   return s;
@@ -414,7 +415,10 @@ async function arrangeOptions(tries = 36, items = S.furn.map(f => ({ ...f }))) {
     }
     const side = (wall, half) => (wall === 'top' || wall === 'bottom') ? (half === 'a' ? '偏左' : '偏右') : (half === 'a' ? '偏上' : '偏下');
     picked.forEach(r => { r.label = `${main.name}靠${wallDesc(r.wall)}・${side(r.wall, r.half)}`; });
-    if (picked.length >= 2) return picked;
+    if (picked.length >= 2) {
+      for (const r of picked) await repairPlan(r, main.id);
+      return picked.sort((a, b) => (a.issues - b.issues) || (b.score - a.score));
+    }
     results.push(...picked);
   }
   for (let i = 0; i < tries; i++) {
@@ -425,7 +429,41 @@ async function arrangeOptions(tries = 36, items = S.furn.map(f => ({ ...f }))) {
   const sig = r => r.list.map(f => `${f.id}:${Math.round(f.x / 40)},${Math.round(f.y / 40)},${f.rot}`).sort().join('|');
   const picked = [], seen = new Set();
   for (const r of results) { const k = sig(r); if (seen.has(k)) continue; seen.add(k); picked.push(r); if (picked.length === 3) break; }
-  return picked;
+  for (const r of picked) await repairPlan(r, null);
+  return picked.sort((a, b) => (a.issues - b.issues) || (b.score - a.score));
+}
+
+/* 排完之後回頭修：有問題的家具（被擋住、擋到別人、走不過去），拿起來重新找位置，
+   找到讓整間房間問題變少的地方就換過去。主角（床）不動，方案的格局才不會跑掉。 */
+async function repairPlan(r, keepId) {
+  const strip = l => l.map(({ _kind, ...f }) => f);
+  const issuesOf = l => countIssues(analyze(strip(l)));
+  let list = r.list.map(f => ({ ...f, _kind: furnKind(f) }));
+  let cur = issuesOf(list);
+  for (let pass = 0; pass < 3 && cur > 0; pass++) {
+    const A = analyze(strip(list));
+    const bad = new Set(list.filter(f => A.issues[f.id]?.length).map(f => f.id));
+    // 擋住別人的也要一起動：在有問題的家具正面前方的那些家具
+    list.filter(f => bad.has(f.id) && !isHanging(f) && !isFlat(f)).forEach(f => {
+      const z = frontZone(f, 50);
+      list.forEach(o => { if (o.id !== f.id && !isFlat(o) && !isHanging(o) && overlap(z, rectOf(o))) bad.add(o.id); });
+    });
+    let improved = false;
+    for (const id of bad) {
+      if (id === keepId || !cur) continue;
+      const f = list.find(o => o.id === id), others = list.filter(o => o.id !== id);
+      let best = null;
+      for (const c of spotCandidates(f, f._kind, others, seeded(id * 31 + pass)).slice(0, 18)) {
+        const t = { ...c.t, _kind: f._kind }, n = issuesOf([...others, t]);
+        if (n < cur && (!best || n < best.n)) { best = { t, n }; if (!n) break; }
+      }
+      if (best) { list = [...others, best.t]; cur = best.n; improved = true; }
+    }
+    if (!improved) break;
+    await sleep(0);
+  }
+  const A = analyze(strip(list));
+  r.list = strip(list); r.issues = countIssues(A); r.walk = A.walkArea;
 }
 
 /* ---------- 介面 ---------- */
