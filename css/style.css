@@ -707,3 +707,9 @@ body.modal-open { overflow: hidden; }
 .shop-head { align-items: center; }
 .shop-head > .budget { margin-left: auto; }
 .ok-line { color: #4f7a5a; font-weight: 700; }
+
+/* 步驟編號自動算（隱藏的步驟不算） */
+.ai-controls { counter-reset: step; }
+.ai-controls .step-title { counter-increment: step; }
+.ai-controls .step-title > span:first-child::before { content: counter(step); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }

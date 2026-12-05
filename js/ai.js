@@ -3,12 +3,12 @@
    瀏覽器  ──>  我們的伺服器 server.js  ──>  OpenAI
    API Key 只放在伺服器，瀏覽器永遠拿不到。
    ========================================================= */
+// 「照片換風格」頁的兩種方式；'plan' 是「效果圖＆購物」頁（用 3D 排好的房間），不在卡片裡
 const MODES = [
-  { id: 'style',  name: '只換風格',   desc: '家具位置不動，換材質、顏色和燈光', need: '需要房間照片' },
-  { id: 'layout', name: '重新規劃',   desc: '家具可以換位置，讓空間更大、更好用', need: '需要房間照片' },
-  { id: 'empty',  name: '空房間佈置', desc: '還沒搬進去？拍下空房間，AI 幫你擺滿家具', need: '需要空房間照片' },
-  { id: 'plan',   name: '擺法氛圍圖', desc: '用 3D 排好的房間，讓 AI 畫一張氛圍參考圖（AI 會自由發揮）', need: '需要先排好家具' },
+  { id: 'style',  name: '只換風格', desc: '家具位置不動，換材質、顏色和燈光', need: '需要房間照片' },
+  { id: 'layout', name: '重新規劃', desc: '家具可以換位置，讓空間更大、更好用', need: '需要房間照片' },
 ];
+const PLAN_MODE = { id: 'plan', name: '效果圖', desc: '用 3D 排好的房間，讓 AI 畫一張氛圍參考圖' };
 // 給小資租屋族：只分雅房（共用衛浴）和套房（有自己的衛浴）
 const ROOM_TYPES = [
   { id: 'yafang', zh: '雅房', en: 'small rented bedroom in Taiwan with a shared bathroom outside the room (bed, wardrobe and desk in one small room)' },
@@ -34,7 +34,7 @@ const has3D = () => !!window.Room3D?.ok;
 const takePlanShot = () => has3D() ? Room3D.snapshot() : render3DForAI();
 
 const provider = () => $('#provider').value;
-const mode = () => MODES.find(m => m.id === modeId);
+const mode = () => modeId === 'plan' ? PLAN_MODE : MODES.find(m => m.id === modeId);
 
 /* ---------- 後端連線檢查 ---------- */
 async function checkServer() {
@@ -101,9 +101,19 @@ function setMode(id) {
 /* 依照改造方式調整第 2 步：照片模式要上傳照片；「照我的擺法」顯示目前的平面圖 */
 async function updateModeUI() {
   const isPlan = modeId === 'plan';
+  // 同一個頁面框架，兩種用途：效果圖＆購物（3D）／照片換風格
+  $('#aiKicker').textContent = isPlan ? '02 — Look & Shop' : '03 — Photo';
+  $('#h-ai').textContent = isPlan ? '效果圖＆購物' : '照片換風格';
+  $('#aiLead').textContent = isPlan
+    ? '用「規劃擺放」3D 裡排好的房間：選個風格讓 AI 畫一張氛圍圖，下面列出每件家具對應的實際商品和總價。'
+    : '拍一張現在的房間，選一個風格，AI 會畫出改造後的樣子。';
+  $('#modeStep').hidden = isPlan;
+  $('#roomStep').hidden = isPlan;          // 3D 那邊已經選過雅房／套房
+  $('#toPhoto').hidden = !isPlan;
+  $('#genImg').textContent = isPlan ? '產生效果圖' : '產生改造圖';
   $('#planSource').hidden = !isPlan;
-  $('#photoStepTitle').textContent = isPlan ? '確認你的擺法' : modeId === 'empty' ? '上傳空房間照片' : '上傳房間照片';
-  $('#dropTitle').textContent = isPlan ? '（可選）加一張房間照片' : modeId === 'empty' ? '選擇空房間照片' : '選擇房間照片';
+  $('#photoStepTitle').textContent = isPlan ? '確認你的擺法' : '上傳房間照片';
+  $('#dropTitle').textContent = isPlan ? '（可選）加一張房間照片' : '選擇房間照片';
   $('#dropHint').textContent = isPlan ? '讓 AI 參考你房間真實的牆面、地板和光線' : '或把照片拖到這裡';
   $('#angleBar').hidden = !isPlan;
   $('#shopWrap').hidden = !isPlan;        // 購物清單跟著 3D 排的家具，照片模式不顯示
@@ -290,7 +300,7 @@ async function generateImage() {
     images = [planShot.b64, ...(photo ? [photo.b64] : []), ...(angleRef ? [angleRef] : [])];
     mockBase = planShot; res = `${planShot.w}×${planShot.h}${photo ? '＋照片' : ''}${angleRef ? '＋參考角度' : ''}`;
   } else {
-    if (!photo) { $('#aiErr').textContent = modeId === 'empty' ? '請先選一張空房間的照片。' : '請先選一張房間照片。'; return false; }
+    if (!photo) { $('#aiErr').textContent = '請先選一張房間照片。'; return false; }
     images = [photo.b64]; mockBase = photo; res = `${photo.w}×${photo.h}`;
   }
   const t0 = performance.now();
