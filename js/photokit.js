@@ -98,11 +98,26 @@ function kitItems() {
   }).filter(k => k.p || k.est);
 }
 // 預算：從最有感的開始放，放到用完（放不下的跳過，後面便宜的還能放）
+// 地板貼預算不夠：改用一張大地毯蓋住大部分地板（顏色跟地板貼一樣挑），之後有錢再貼
+function floorRug(k) {
+  const rug = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === 'rug' && Math.min(p.w, p.d) >= 120).sort((a, b) => a.price - b.price)[0];
+  // 地毯沒有木紋，各風格另外挑地毯的顏色
+  const [zh, en] = [['自然色或米色', 'natural beige'], ['白灰色', 'white and light grey'], ['奶油色', 'cream'], ['深灰或炭色', 'charcoal'], ['淺灰素面', 'plain light grey'], ['咖啡色或芥末黃幾何圖案', 'brown and mustard geometric']][styleIdx] || ['淺色', 'light'];
+  return { zh: '地板換色（先用地毯）', how: `地板貼的預算不夠，先用一張大地毯蓋住床邊和走動的地方，顏色挑${zh}；之後有預算再貼地板`,
+    p: rug, n: 1, cost: rug ? rug.price : 800, est: rug ? null : [500, 1200], q: `大地毯 ${zh.split('或')[0]}`,
+    en: `a large ${en} rug covering most of the visible floor (the floor itself unchanged)`, rugAlt: true };
+}
 function kitPlan(budget) {
   const all = kitItems(), now = [], later = [];
-  let total = 0;
+  let total = 0, rugDone = false;
   for (const k of all) {
-    if (!budget || total + k.cost <= budget) { now.push(k); total += k.cost; } else later.push(k);
+    if (rugDone && k.zh === '地毯') continue;          // 已經用大地毯蓋地板了，不用再買一張
+    if (!budget || total + k.cost <= budget) { now.push(k); total += k.cost; continue; }
+    later.push(k);
+    if (k.floor) {                                    // 地板放不下：試試大地毯
+      const alt = floorRug(k);
+      if (total + alt.cost <= budget) { now.push(alt); total += alt.cost; rugDone = true; }
+    }
   }
   return { now, later, total };
 }
@@ -120,7 +135,7 @@ function renderKit() {
   const { now, later, total } = kitPlan(budget);
   const line = k => `<li><b>${k.zh}</b>：${k.how}<br>${k.p
     ? `<span class="dim">IKEA 參考款（顏色照上面挑）：</span><a href="${k.p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(k.p.series)}</b> ${esc(k.p.desc)}</a> ${money(k.p.price)}${k.n > 1 ? ` ×${k.n}` : ''}`
-    : `估價 ${money(k.est[0])}–${money(k.est[1])}（預算用 ${money(k.cost)} 算）　<a href="${KIT_SHOP(k.q)}" target="_blank" rel="noopener noreferrer">找商品</a>`}</li>`;
+    : `估價 ${money(k.est[0])}–${money(k.est[1])}（預算用 ${money(k.cost)} 算）　<a href="${KIT_SHOP(k.q)}" target="_blank" rel="noopener noreferrer">找商品</a>`}${k.rugAlt ? `　<a href="https://shopee.tw/search?keyword=${encodeURIComponent(k.q)}&order=asc&sortBy=price" target="_blank" rel="noopener noreferrer">蝦皮找便宜的大地毯</a>` : ''}</li>`;
   $('#kitTitle').textContent = `🛒 照片換成「${st.zh}」要買什麼`;
   $('#kitBody').innerHTML = `
     <p class="dim">照片裡的家具不動、不用換，換這幾樣最有感，依影響大小排序。
