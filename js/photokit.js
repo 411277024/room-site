@@ -59,33 +59,19 @@ const STYLE_KIT = [
     { zh: '植物', how: '一盆中型綠植', est: [400, 800], q: '室內 盆栽', en: 'a medium green plant' },
   ],
 ];
-// 使用者在額外要求點名要加的家具：挑 IKEA 裡最符合風格、最便宜的一件
-function addItems() {
-  if (typeof photoAdds !== 'function' || typeof CATALOG === 'undefined') return [];
-  return photoAdds().items.map(it => {
-    const kinds = [...((typeof CATALOG_KIND !== 'undefined' && CATALOG_KIND[it.kind === 'hangcab' ? 'wallshelf' : it.kind === 'smallrug' ? 'rug' : it.kind]) || [it.kind])];   // 複製一份，不要改到共用的對照表
-    if (it.kind === 'cabinet') kinds.push('bookshelf');           // 「櫃子」：收納櫃或書櫃都算，挑便宜的
-    // 小資：符合風格的裡面挑最便宜的；沒有就挑不衝突的裡面最便宜的
-    const pool = CATALOG.items.filter(x => kinds.includes(x.kind)).sort((a, b) => a.price - b.price);
-    const p = pool.find(x => styleFit(x) >= .5) || pool.find(x => styleFit(x) >= 0) || pool[0];
-    return { zh: it.name, how: `你要加的（${it.n} 件），挑符合「${STYLES[styleIdx].zh}」又便宜的`, p, n: it.n, add: true,
-      est: p ? null : [500, 1500], q: `${it.name} ${(typeof STYLE_SHOP !== 'undefined' ? STYLE_SHOP[styleIdx].kw : '')}`, cost: p ? p.price * it.n : 1000 * it.n };
-  });
-}
 function kitItems() {
-  return [...addItems(), ...(STYLE_KIT[styleIdx] || STYLE_KIT[0]).map(k => {
+  return (STYLE_KIT[styleIdx] || STYLE_KIT[0]).map(k => {
     const p = k.pick ? k.pick() : null, n = k.n || 1;
     // 估價的用中間值算預算（用最低價算太樂觀）
     return { ...k, p, n, cost: p ? p.price * n : k.est ? r10((k.est[0] + k.est[1]) / 2) : 0, est: p ? null : k.est };
-  }).filter(k => k.p || k.est)];
+  }).filter(k => k.p || k.est);
 }
 // 預算：從最有感的開始放，放到用完（放不下的跳過，後面便宜的還能放）
 function kitPlan(budget) {
   const all = kitItems(), now = [], later = [];
   let total = 0;
   for (const k of all) {
-    // 你點名要加的一定先放（是你要的），其他照影響大小放到預算用完
-    if (k.add || !budget || total + k.cost <= budget) { now.push(k); total += k.cost; } else later.push(k);
+    if (!budget || total + k.cost <= budget) { now.push(k); total += k.cost; } else later.push(k);
   }
   return { now, later, total };
 }
@@ -93,8 +79,7 @@ function kitPlan(budget) {
 function kitPrompt() {
   if (modeId === 'plan' || !$('#kitWrap') || $('#kitWrap').hidden) return '';
   const { now } = kitPlan(+($('#photoBudget')?.value || 0));
-  const deco = now.filter(k => !k.add);
-  return deco.length ? `Also make these renter-friendly decor changes (they are what the user will buy): ${deco.map(k => k.en).join('; ')}.` : '';
+  return now.length ? `Also make these renter-friendly decor changes (they are what the user will buy): ${now.map(k => k.en).join('; ')}.` : '';
 }
 function renderKit() {
   const wrap = $('#kitWrap'); if (!wrap) return;
@@ -104,16 +89,15 @@ function renderKit() {
   const { now, later, total } = kitPlan(budget);
   const line = k => `<li><b>${k.zh}</b>：${k.how}<br>${k.p
     ? `<span class="dim">IKEA 參考款（顏色照上面挑）：</span><a href="${k.p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(k.p.series)}</b> ${esc(k.p.desc)}</a> ${money(k.p.price)}${k.n > 1 ? ` ×${k.n}` : ''}`
-    : `估價 ${money(k.est[0])}–${money(k.est[1])}（預算用 ${money(k.cost)} 算）　<a href="${KIT_SHOP(k.q)}" target="_blank" rel="noopener noreferrer">找商品</a>`}${k.add && k.q ? `　<a href="https://shopee.tw/search?keyword=${encodeURIComponent(k.q)}&order=asc&sortBy=price" target="_blank" rel="noopener noreferrer">蝦皮找便宜的</a>` : ''}</li>`;
+    : `估價 ${money(k.est[0])}–${money(k.est[1])}（預算用 ${money(k.cost)} 算）　<a href="${KIT_SHOP(k.q)}" target="_blank" rel="noopener noreferrer">找商品</a>`}</li>`;
   $('#kitTitle').textContent = `🛒 照片換成「${st.zh}」要買什麼`;
   $('#kitBody').innerHTML = `
-    <p class="dim">${now.some(k => k.add) ? '你在額外要求點名要加的家具排最前面；' : ''}照片裡原本的家具不用換（${modeId === 'layout' ? '重新規劃的家具位置用搬的就好，不花錢' : '只換風格：家具位置不動'}），其他依影響大小排序。
+    <p class="dim">照片裡的家具不動、不用換，換這幾樣最有感，依影響大小排序。
       標「估價」的是網路常見價格，其他是 IKEA 台灣官網的價格。生成改造圖時，AI 也會照這份清單畫。</p>
     <p class="save-title">${budget ? `預算 ${money(budget)}：先做這 ${now.length} 樣，約 ${money(total)}` : `全部做約 ${money(total)}`}
       ${budget && total <= budget ? `<span class="ok-line">，還剩 ${money(budget - total)}</span>` : ''}</p>
     <ol>${now.map(line).join('')}</ol>
     ${later.length ? `<p class="save-title">之後有預算再補（約 ${money(later.reduce((t, k) => t + k.cost, 0))}）</p><ol>${later.map(line).join('')}</ol>` : ''}
-    ${budget && total > budget ? `<p class="bad">光是你要加的家具就要 ${money(now.filter(k => k.add).reduce((t, k) => t + k.cost, 0))}，超過預算；可以點「蝦皮找便宜的」看看。</p>` : ''}
     ${budget && !now.length ? '<p class="bad">預算連最有感的一樣都不夠；最便宜、最有感的是換寢具和加一盞暖光的燈。</p>' : ''}`;
 }
 function bindKit() {

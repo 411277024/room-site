@@ -3,10 +3,11 @@
    瀏覽器  ──>  我們的伺服器 server.js  ──>  OpenAI
    API Key 只放在伺服器，瀏覽器永遠拿不到。
    ========================================================= */
-// 「照片換風格」頁的兩種方式；'plan' 是「效果圖＆購物」頁（用 3D 排好的房間），不在卡片裡
+// 「照片換風格」頁只做一件事：家具不動、不加，只換風格和軟裝
+// 要換位置、加家具 → 到「規劃擺放」用 3D 排（尺寸準、會檢查擋門和走道），不在照片上讓 AI 猜
+// 'plan' 是「效果圖＆購物」頁（用 3D 排好的房間）
 const MODES = [
   { id: 'style',  name: '只換風格', desc: '家具位置不動，換材質、顏色和燈光', need: '需要房間照片' },
-  { id: 'layout', name: '重新規劃', desc: '家具可以換位置，讓空間更大、更好用', need: '需要房間照片' },
 ];
 const PLAN_MODE = { id: 'plan', name: '效果圖', desc: '用 3D 排好的房間，讓 AI 畫一張氛圍參考圖' };
 // 給小資租屋族：只分雅房（共用衛浴）和套房（有自己的衛浴）
@@ -132,11 +133,12 @@ async function updateModeUI() {
   $('#aiLead').textContent = isPlan
     ? '用「規劃擺放」3D 裡排好的房間：選個風格讓 AI 畫一張氛圍圖，下面列出每件家具對應的實際商品和總價。'
     : '拍一張現在的房間，選一個風格，AI 會畫出改造後的樣子。';
-  $('#modeStep').hidden = isPlan;
+  $('#modeStep').hidden = true;                       // 只剩一種方式，不用選
+  $('#photoScope').hidden = isPlan;
   applyPhotoTo3D();
   if (typeof renderKit === 'function') renderKit();
-  // 只有「重新規劃」要知道雅房／套房（要放哪些家具不同）；只換風格家具不動，不用問；3D 那邊已經選過
-  $('#roomStep').hidden = modeId !== 'layout';
+  // 雅房／套房：只換風格家具不動，不用問；3D 那邊已經選過
+  $('#roomStep').hidden = true;
   $('#toPhoto').hidden = !isPlan;
   $('#genImg').textContent = isPlan ? '產生效果圖' : '產生改造圖';
   $('#planSource').hidden = !isPlan;
@@ -313,34 +315,14 @@ function renderDecor() {
     </div>`;
   }).join('');
   const chosen = hits.filter(d => DECOR_SEL[d.id]);
-  const adds = photoAdds();
-  const addsHtml = adds.items.length || adds.needs.length
-    ? `<p class="decor-sum"><b>要加的：</b>${[...adds.items.map(it => `${it.name} ×${it.n}`), ...adds.needs.map(k => NEED_ZH[k])].join('、')}。生成時會明確要求 AI 加上，也會列進下面的購物清單。</p>` : '';
   const summary = chosen.length
     ? `<p class="decor-sum"><b>會改變的地方：</b>${chosen.map(d => `${d.zh} → <b>${DECOR_SEL[d.id].zh}</b>${d.to3D && modeId === 'plan' ? '（3D 已換）' : ''}`).join('、')}。生成時會明確告訴 AI 這幾項，其他照你選的風格。${typeof decorPlan === 'function' && decorPlan().length ? `<br>花費約 <b>${money(decorPlan().reduce((t, x) => t + x.cost, 0))}</b> 起（做法和商品看下面的購物清單，會算進預算）` : ''}</p>`
     : hits.length ? '<p class="decor-sum dim">選好之後，這裡會列出具體改了什麼。</p>' : '';
-  box.innerHTML = (hits.length || addsHtml ? '<p class="pu-title">我看懂的要求</p>' + rows : '')
-    + summary + addsHtml
-    + (!hits.length && !addsHtml ? `<p class="dim">這句沒有對應的選項，會原文交給 AI 參考（不一定做得到）。可以試試寫「換地板」「牆面」「燈光」「窗簾」「寢具」「植物」「地毯」。</p>` : '');
+  const wantsFurn = typeof needsOf === 'function' && needsOf(DECOR.reduce((t, d) => t.replace(new RegExp(d.re.source, 'g'), ''), text)).length;
+  box.innerHTML = (hits.length ? '<p class="pu-title">我看懂的要求</p>' + rows : '')
+    + summary
+    + (!hits.length && !wantsFurn ? `<p class="dim">這句沒有對應的選項，會原文交給 AI 參考（不一定做得到）。可以試試寫「換地板」「牆面」「燈光」「窗簾」「寢具」「植物」「地毯」。</p>` : '');
   applyPhotoTo3D();
-}
-// 照片模式：額外要求裡要「加」的家具（例如「多兩個櫃子」）和需求（收納、工作、休息）
-// 地板、牆面、燈光這類裝飾字先拿掉，避免「燈光」被當成要加一盞燈
-const NEED_EN = { storage: 'clearly more storage (an extra tall storage cabinet or shelving unit)', work: 'a proper work area with a desk, chair and good task light', relax: 'a cosy relaxing corner with a comfortable seat' };
-const NEED_ZH = { storage: '多一些收納', work: '工作區', relax: '休息角落' };
-function photoAdds() {
-  if (modeId === 'plan' || typeof parseRequest !== 'function') return { items: [], needs: [] };
-  const rest = DECOR.reduce((t, d) => t.replace(new RegExp(d.re.source, 'g'), ''), $('#extra').value);
-  const r = parseRequest(rest);
-  // 已經點名了櫃子之類的收納家具，就不用再另外加「收納」需求
-  const storageKinds = ['cabinet', 'wardrobe', 'bookshelf', 'drawer', 'hangcab', 'wallshelf', 'nightstand', 'tvstand'];
-  const needs = r.needs.filter(k => !(k === 'storage' && r.items.some(it => storageKinds.includes(it.kind))));
-  return { items: r.items, needs };
-}
-function addsPrompt() {
-  const { items, needs } = photoAdds();
-  const list = [...items.map(it => `${it.n > 1 ? it.n + ' ' : 'a '}${furnEn(it.name) || it.name}${it.n > 1 ? 's' : ''}`), ...needs.map(k => NEED_EN[k])];
-  return list.length ? `IMPORTANT: the user asked to ADD the following, and they must be clearly visible in the result as new pieces that were not in the original photo: ${list.join('; ')}. Fit them realistically against walls without blocking the door or window.` : '';
 }
 // 給 AI 的明確指示
 function decorPrompt() {
@@ -437,20 +419,24 @@ async function mockImage(base) {
   return { image: src, up: base.blob.size, down: src.length * .75, openaiMs: null };
 }
 
+// 從換風格頁帶到規劃擺放、要加的家具
+let PENDING_NEEDS = null;
+function runPendingNeeds(text) {
+  runNeeds(text);
+  $('.arrange').open = true;
+  $('#needResult').scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
 /* ---------- 給 AI 的指令 ---------- */
 function buildImagePrompt(hasPhotoRef, hasAngleRef) {
   const st = STYLES[styleIdx], room = modeId === 'style' ? 'small rented room in Taiwan' : ROOM_TYPES.find(t => t.id === roomTypeId).en, extra = $('#extra').value.trim();
   const keepShell = 'Walls, ceiling height, windows and doors must stay in exactly the same positions; do not add or remove windows or doors.';
-  const userReq = !extra ? '' : modeId === 'plan'
-    ? `The user's own request (written in Traditional Chinese), to be reflected through decor, colours, lighting and small accessories only, without changing the furniture layout: ${extra}`
-    : `The user's own request has high priority (written in Traditional Chinese): ${extra}`;
+  // 兩頁都不在圖上動家具：效果圖照 3D 擺法、照片換風格家具不動不加（要加到規劃擺放）
+  const userReq = !extra ? '' : `The user's own request (written in Traditional Chinese), to be reflected through decor, colours, lighting and small accessories only, without moving, adding or removing furniture: ${extra}`;
   const realism = 'Furniture sizes must be realistic for the room. Do not draw any text, labels or numbers.';
   const p = {
     style: [`Redesign the interior of this exact ${room} in ${st.en}.`, 'Keep the same camera angle and perspective.', keepShell,
-      'Keep every existing piece of furniture in its current position and similar size; only change materials, colours, textiles, lighting and decorations (pieces the user explicitly asks to add are the only exception).',
-      realism, 'The result must look like a real photograph taken in the same room.'],
-    layout: [`Redesign this exact ${room} in ${st.en}.`, 'Keep the same camera angle and perspective.', keepShell,
-      'Completely re-plan the furniture layout. This is the main point of the request: the new arrangement must be obviously different at first glance. Move the bed to a different wall or a different position, and move the desk and storage to new spots; do not leave the main furniture where it is in the photo. You may also replace or add furniture, use wall-mounted shelves and multi-functional furniture, so the room feels more spacious and has a clear walking path from the door.',
+      'Keep every piece of furniture in its current position and similar size; do not move, add or remove furniture; only change materials, colours, textiles, lighting and decorations.',
       realism, 'The result must look like a real photograph taken in the same room.'],
     empty: [`This photo shows an empty or nearly empty room. Furnish and decorate it as a ${room} in ${st.en}.`, 'Keep the same camera angle and perspective.', keepShell,
       'Add a complete, realistic furniture set that fits the room size and leaves a clear walking path from the door.',
@@ -468,7 +454,7 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
   const distinct = modeId === 'plan'
     ? 'The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it.'
     : `The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it. If the existing furniture colour clashes with the style, it may be shown refinished in a style-appropriate colour (as with removable contact paper).`;
-  return [...p, addsPrompt(), distinct, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
+  return [...p, distinct, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
 }
 
 /* ---------- 產生改造圖 ---------- */
@@ -580,10 +566,12 @@ function bindAI() {
   // 地板、牆面、燈光這類裝飾已經有選項了，拿掉這些字再看還有沒有要動家具的需求
   const checkExtra = () => {
     const rest = DECOR.reduce((t, d) => t.replace(new RegExp(d.re.source, 'g'), ''), $('#extra').value);
-    $('#extraHint').hidden = !(modeId === 'plan' && typeof needsOf === 'function' && needsOf(rest).length);
+    $('#extraHint').hidden = !(typeof needsOf === 'function' && needsOf(rest).length);
+    $('#extraHintText').textContent = modeId === 'plan'
+      ? '這個需求會改到家具擺放，AI 氛圍圖只會參考。要在 3D 裡真的加進去嗎？'
+      : '照片換風格不動、不加家具（從照片看不出放不放得下）。要加家具，到規劃擺放用 3D 加，會幫你找位置、檢查擋門和走道。';
   };
   $('#extra').addEventListener('input', checkExtra);
-  $('#extra').addEventListener('input', () => typeof renderKit === 'function' && renderKit());   // 要加的家具列進購物清單
   $('#extra').addEventListener('input', renderDecor);
   $('#decorBox').addEventListener('click', e => {
     const b = e.target.closest('.decor-opt'); if (!b) return;
@@ -596,12 +584,13 @@ function bindAI() {
   });
   $('#modes').addEventListener('click', () => setTimeout(checkExtra));
   $('#extraToPlan').onclick = () => {
-    const text = $('#extra').value.trim();
-    showView('plan');
+    // 地板、牆面、燈光這類裝飾字拿掉，只把要加的家具帶過去（不然「燈光」會被當成要加一盞燈）
+    const text = DECOR.reduce((t, d) => t.replace(new RegExp(d.re.source, 'g'), ''), $('#extra').value).replace(/^[，,、\s]+|[，,、\s]+$/g, '').trim();
     $('#needText').value = text;
-    runNeeds(text);
-    $('.arrange').open = true;
-    $('#needResult').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    showView('plan');
+    // 還沒選房間：先選房間，選好再加（不然加完又被選房間的設定蓋掉）
+    if (!S.roomType) { PENDING_NEEDS = text; return; }
+    runPendingNeeds(text);
   };
   $('#genAll').onclick = generateAllAngles;
   $('#compare').addEventListener('click', e => { if (e.target.closest('[data-gen-here]')) generateImage(); });

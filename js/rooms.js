@@ -84,6 +84,7 @@ function startRoom(type) {
   renderPresets(); updateRoomBadge();
   closeRoomPicker();
   refresh();
+  if (typeof PENDING_NEEDS === 'string' && PENDING_NEEDS) { const t = PENDING_NEEDS; PENDING_NEEDS = null; setTimeout(() => runPendingNeeds(t), 50); }
   toast(first
     ? `開始設計${roomName(type)}${added.length ? `：房東附的 ${added.join('、')} 已經放進去了` : ''}。接著可以按「幫我挑家具＋排好」補齊缺的`
     : `已換成${roomName(type)}`);
