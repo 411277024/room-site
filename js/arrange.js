@@ -252,6 +252,9 @@ function spotScore(t, kind, placed) {
 }
 
 /* 一件家具：找最好的位置（加一點隨機，讓每次排出來不一樣） */
+// 主角的位置限制：背靠哪面牆（wall），以及在那面牆的前半段還是後半段（half：a＝左／上、b＝右／下）
+const halfOf = (t, wall) => { const c = centerOf(rectOf(t)); return (wall === 'top' || wall === 'bottom') ? (c.x < S.room.W / 2 ? 'a' : 'b') : (c.y < S.room.L / 2 ? 'a' : 'b'); };
+const matchReq = (t, req) => backWallOf(t) === req.wall && (!req.half || halfOf(t, req.wall) === req.half);
 // 家具背靠的是哪一面牆（沒靠牆回傳 null）
 function backWallOf(t) {
   const r = rectOf(t), d = frontDir(t), { W, L } = S.room;
@@ -275,7 +278,7 @@ function spotCandidates(f, kind, placed, rand, strict = true, wallReq = null) {
       if (placed.some(o => collide(t, o))) continue;
       if (isHanging(t) && !(rot ? (x === 0 || x === W - w) : (y === 0 || y === L - h))) continue;
       if (strict && (S.doors.some(d => blocksDoor(t, d)) || S.windows.some(win => blocksWindow(t, win)))) continue;
-      if (wallReq && backWallOf(t) !== wallReq) continue;
+      if (wallReq && !matchReq(t, wallReq)) continue;
       // 衣櫃、書櫃、收納櫃、抽屜櫃、電視櫃：一定背靠牆，不要立在房間中間
       if (strict && MUST_WALL.has(kind) && !isHanging(t) && !backWallOf(t)) continue;
       cands.push({ t, s: spotScore(t, kind, placed) + rand() * 1.5 });
@@ -302,7 +305,7 @@ function arrangeOnce(items, seed, anchor = null) {
   const placed = [], missing = [];
   let rel = 0;
   for (const f of order) {
-    const spot = bestSpot(f, f._kind, placed, rand, true, anchor && f.id === anchor.id ? anchor.wall : null);
+    const spot = bestSpot(f, f._kind, placed, rand, true, anchor && f.id === anchor.id ? anchor : null);
     if (spot) { placed.push({ ...spot.t, _kind: f._kind }); rel += spot.s; } else missing.push(f.name);
   }
   const list = placed.map(({ _kind, ...f }) => f);
@@ -388,16 +391,29 @@ async function arrangeOptions(tries = 36, items = S.furn.map(f => ({ ...f }))) {
   const main = ['bed', 'sofa', 'desk'].map(k => items.find(f => furnKind(f) === k)).find(Boolean);
   const results = [];
   if (main) {
-    const per = Math.ceil(tries / 4), best = {};
-    for (const wall of ['top', 'right', 'bottom', 'left']) {
+    // 主角放在 4 面牆 × 前後兩半 = 8 個區域，每個區域試幾次、留最好的
+    const per = Math.max(4, Math.ceil(tries / 8)), best = [];
+    for (const wall of ['top', 'right', 'bottom', 'left']) for (const half of ['a', 'b']) {
+      let top = null;
       for (let i = 0; i < per; i++) {
-        const r = arrangeOnce(items, 1000 + i * 7919 + wall.length * 131, { id: main.id, wall });
-        if (r.wall === wall && (!best[wall] || r.score > best[wall].score)) best[wall] = r;
-        if (i % 4 === 3) await sleep(0);       // 讓畫面有機會更新
+        const r = arrangeOnce(items, 1000 + i * 7919 + wall.length * 131 + (half === 'b' ? 57 : 0), { id: main.id, wall, half });
+        const m = r.list.find(f => f.id === main.id);
+        if (m && matchReq(m, { wall, half }) && (!top || r.score > top.score)) top = { ...r, half, mc: centerOf(rectOf(m)) };
+      }
+      if (top) best.push(top);
+      await sleep(0);                          // 讓畫面有機會更新
+    }
+    // 挑 3 個：分數高的優先，但主角的位置要離已經挑的夠遠，三個方案才真的不一樣
+    best.sort((a, b) => b.score - a.score);
+    const far = Math.min(S.room.W, S.room.L) * 0.45, picked = [];
+    for (const minD of [far, far * 0.6, 0]) {
+      for (const r of best) {
+        if (picked.length >= 3 || picked.includes(r)) continue;
+        if (picked.every(q => dist(q.mc, r.mc) >= minD && !(q.wall === r.wall && q.half === r.half))) picked.push(r);
       }
     }
-    const picked = Object.values(best).sort((a, b) => b.score - a.score).slice(0, 3);
-    picked.forEach(r => { r.label = `${main.name}靠${wallDesc(r.wall)}`; });
+    const side = (wall, half) => (wall === 'top' || wall === 'bottom') ? (half === 'a' ? '偏左' : '偏右') : (half === 'a' ? '偏上' : '偏下');
+    picked.forEach(r => { r.label = `${main.name}靠${wallDesc(r.wall)}・${side(r.wall, r.half)}`; });
     if (picked.length >= 2) return picked;
     results.push(...picked);
   }
