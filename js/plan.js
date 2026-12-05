@@ -96,6 +96,23 @@ function analyze(list = S.furn) {
         issues[list[j].id].push(`和「${list[i].name}」撞在一起`);
       }
 
+  /* 使用空間：櫃子的門要打得開、抽屜要拉得開、書桌前要能坐人。
+     正面前方這塊地被其他家具佔住，就算問題（地毯、牆上的東西不算；書桌前的椅子本來就該在那裡） */
+  if (typeof furnKind === 'function' && typeof frontZone === 'function') {
+    const NEED = { wardrobe: [55, '門打不開'], cabinet: [40, '門打不開'], tvstand: [35, '門打不開'], drawer: [35, '抽屜拉不開'],
+      nightstand: [25, '抽屜拉不開'], bookshelf: [30, '拿不到裡面的東西'], desk: [45, '沒有地方坐'], vanity: [45, '沒有地方坐'] };
+    const OK_IN_FRONT = { desk: ['chair'], vanity: ['chair'] };
+    list.forEach(f => {
+      if (isHanging(f) || isFlat(f)) return;
+      const k = furnKind(f), need = NEED[k]; if (!need) return;
+      const z = frontZone(f, need[0]), d = frontDir(f);
+      // 左右各縮 3 cm：只是旁邊貼著不算擋住
+      const zz = d.y ? { x: z.x + 3, y: z.y, w: z.w - 6, h: z.h } : { x: z.x, y: z.y + 3, w: z.w, h: z.h - 6 };
+      const blockers = list.filter(o => o.id !== f.id && !isFlat(o) && !isHanging(o) && !(OK_IN_FRONT[k] || []).includes(furnKind(o)) && overlap(zz, rectOf(o)));
+      if (blockers.length) issues[f.id].push(`前面被「${blockers[0].name}」擋住，${need[1]}`);
+    });
+  }
+
   /* ---------- 動線：算兩種寬度 ----------
      舒服的走道寬（使用者選的，預設 60 cm）和「側身勉強過得去」的 45 cm。
      只有連側身都過不去才算問題；只能側身過的地方標成黃色提醒。

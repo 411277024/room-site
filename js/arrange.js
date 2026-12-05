@@ -40,6 +40,7 @@ function furnKind(f) {
 
 // 放的順序：主角先放，跟著主角的（床頭櫃、椅子、茶几）後放，地毯最後
 const KIND_ORDER = { bed: 0, wardrobe: 1, sofa: 2, bookshelf: 3, desk: 4, vanity: 4, table: 4, tvstand: 5, cabinet: 6, mirror: 7, generic: 7, plant: 8, coffee: 8.6, nightstand: 9, drawer: 9.2, chair: 9.4, armchair: 9.5, sidetable: 9.6, lamp: 9.8, tv: 10, wallshelf: 10, ac: 10, rug: 11 };
+const MUST_WALL = new Set(['wardrobe', 'bookshelf', 'cabinet', 'drawer', 'tvstand']);
 const WALL_LOVER = new Set(['drawer', 'bed', 'wardrobe', 'bookshelf', 'desk', 'vanity', 'tvstand', 'cabinet', 'mirror', 'sofa', 'nightstand', 'tv', 'wallshelf', 'ac', 'lamp', 'plant']);
 
 const seeded = seed => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -275,6 +276,8 @@ function spotCandidates(f, kind, placed, rand, strict = true, wallReq = null) {
       if (isHanging(t) && !(rot ? (x === 0 || x === W - w) : (y === 0 || y === L - h))) continue;
       if (strict && (S.doors.some(d => blocksDoor(t, d)) || S.windows.some(win => blocksWindow(t, win)))) continue;
       if (wallReq && backWallOf(t) !== wallReq) continue;
+      // 衣櫃、書櫃、收納櫃、抽屜櫃、電視櫃：一定背靠牆，不要立在房間中間
+      if (strict && MUST_WALL.has(kind) && !isHanging(t) && !backWallOf(t)) continue;
       cands.push({ t, s: spotScore(t, kind, placed) + rand() * 1.5 });
     }
   }
@@ -629,11 +632,11 @@ function addForNeeds(text) {
     const miss = [];
     if (seat) for (const [kind, name] of [['sidetable', '邊桌'], ['lamp', '落地燈'], ['smallrug', '小地毯']]) {
       if (kind === 'smallrug' && has('rug')) continue;
-      // 邊桌、落地燈是休息角落的一部分：找不到乾淨的位置也放（有問題會標紅）；小地毯放不下就算了
-      const f = make(kind, name), r = place(f, null, kind !== 'smallrug');
-      if (r === 'ok') got.push(name); else if (r === 'issue') got.push(`${name}（有地方擋到，紅色標示）`); else { miss.push(name); id--; }
+      // 邊桌、落地燈、小地毯是配件：有乾淨的位置才放，硬塞會擋到別的家具（例如擋住書櫃）
+      const f = make(kind, name), r = place(f, null, false);
+      if (r === 'ok') got.push(name); else { miss.push(name); id--; }
     }
-    report.push(got.length ? `休息角落：${got.join('、')} ✓${miss.length ? `；${miss.join('、')}放不下` : ''}` : '休息角落：房間沒有空位放沙發了 ✗');
+    report.push(got.length ? `休息角落：${got.join('、')} ✓${miss.length ? `（房間太滿，${miss.join('、')}放不下，硬塞會擋到其他家具）` : ''}` : '休息角落：房間沒有空位放沙發了 ✗');
   }
 
   nextId = Math.max(nextId, id);
