@@ -112,7 +112,8 @@ async function updateModeUI() {
   $('#modeStep').hidden = isPlan;
   applyPhotoTo3D();
   if (typeof renderKit === 'function') renderKit();
-  $('#roomStep').hidden = isPlan;          // 3D 那邊已經選過雅房／套房
+  // 只有「重新規劃」要知道雅房／套房（要放哪些家具不同）；只換風格家具不動，不用問；3D 那邊已經選過
+  $('#roomStep').hidden = modeId !== 'layout';
   $('#toPhoto').hidden = !isPlan;
   $('#genImg').textContent = isPlan ? '產生效果圖' : '產生改造圖';
   $('#planSource').hidden = !isPlan;
@@ -394,7 +395,7 @@ async function mockImage(base) {
 
 /* ---------- 給 AI 的指令 ---------- */
 function buildImagePrompt(hasPhotoRef, hasAngleRef) {
-  const st = STYLES[styleIdx], room = ROOM_TYPES.find(t => t.id === roomTypeId).en, extra = $('#extra').value.trim();
+  const st = STYLES[styleIdx], room = modeId === 'style' ? 'small rented room in Taiwan' : ROOM_TYPES.find(t => t.id === roomTypeId).en, extra = $('#extra').value.trim();
   const keepShell = 'Walls, ceiling height, windows and doors must stay in exactly the same positions; do not add or remove windows or doors.';
   const userReq = !extra ? '' : modeId === 'plan'
     ? `The user's own request (written in Traditional Chinese), to be reflected through decor, colours, lighting and small accessories only, without changing the furniture layout: ${extra}`
