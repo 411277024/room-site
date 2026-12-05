@@ -453,7 +453,7 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
   // 風格要一眼看得出來，不要每種都畫成一樣的米色木頭風
   const distinct = modeId === 'plan'
     ? 'The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it.'
-    : `The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it.`;
+    : `The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions and wall decor (not the lighting, which follows the photo), and do not default to a generic beige and light-wood look unless the style asks for it.`;
   return [...p, distinct, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
 }
 

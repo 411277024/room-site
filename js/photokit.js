@@ -14,10 +14,11 @@ const STYLE_KIT = [
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼淺橡木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 淺橡木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable light oak wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '地板換色', how: '淺橡木紋的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 淺橡木紋', en: 'the whole floor covered with light natural oak peel-and-stick vinyl planks' },
+    { zh: '燈泡換色溫', how: '房間原本的燈換成暖白光 3000K的 LED 燈泡（亮度一樣，只有光的顏色變）', est: [150, 400], bulb: true, q: 'LED 燈泡 3000K', en: 'the existing ceiling light bulbs swapped to warm white 3000K LED bulbs, so only the light colour changes slightly (same brightness)' },
     { zh: '寢具', how: '白色或米色棉麻床包組', est: [500, 1200], q: '棉麻 床包組 米白', en: 'white and beige cotton-linen bedding' },
     { zh: '窗簾', how: '淺米色亞麻感窗簾＋伸縮桿', pick: () => budPick('curtain'), en: 'light beige linen-look curtains' },
     { zh: '地毯', how: '自然色平織地毯', pick: () => catPick('rug'), en: 'a natural-colour flat-woven rug' },
-    { zh: '燈光', how: '暖黃光落地燈，關掉天花板的燈', pick: () => budPick('lamp'), en: 'warm light from a slim floor lamp' },
+    { zh: '燈光', how: '細桿落地燈，放床邊或角落', pick: () => budPick('lamp'), en: 'a slim floor lamp' },
     { zh: '收納', how: '白色收納盒統一顏色，桌面清空', pick: () => budPick('box'), en: 'uniform white storage boxes and clear surfaces' },
     { zh: '植物', how: '一兩盆小綠植', est: [300, 600], q: '黃金葛 小盆栽', en: 'one or two small green plants' },
     { zh: '椅子', how: '原本的椅子加米白色坐墊或椅套，不用換椅子', est: [200, 500], q: '椅墊 椅套 米白色', en: 'the existing chair kept, with a oatmeal linen seat cushion or slipcover' },
@@ -26,6 +27,7 @@ const STYLE_KIT = [
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼白色或淺橡木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 白色', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable white or pale oak wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '地板換色', how: '白橡木或淺灰木紋的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 白橡木', en: 'the whole floor covered with pale whitewashed oak or light grey wood peel-and-stick vinyl planks' },
+    { zh: '燈泡換色溫', how: '房間原本的燈換成自然光 4000K的 LED 燈泡（亮度一樣，只有光的顏色變）', est: [150, 400], bulb: true, q: 'LED 燈泡 4000K', en: 'the existing ceiling light bulbs swapped to neutral 4000K LED bulbs, so only the light colour changes slightly (same brightness)' },
     { zh: '寢具', how: '純白＋淺灰床包，加一條霧藍或鼠尾草綠的毯子', est: [600, 1300], q: '北歐 床包組 淺灰', en: 'crisp white and light grey bedding with a dusty blue throw' },
     { zh: '掛畫', how: '黑框幾何／抽象海報＋無痕掛勾', est: [200, 500], q: '北歐 黑框 掛畫', en: 'black-framed abstract graphic prints' },
     { zh: '抱枕', how: '霧藍、灰色幾何圖案抱枕', pick: () => budPick('cushion'), n: 2, en: 'dusty blue and grey geometric cushions' },
@@ -38,6 +40,7 @@ const STYLE_KIT = [
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼奶油白的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 奶油白', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable cream white contact paper, keeping exactly the same shapes' },
     { zh: '地板換色', how: '奶油色淺木紋的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 奶油色淺木紋', en: 'the whole floor covered with creamy light wood peel-and-stick vinyl planks' },
+    { zh: '燈泡換色溫', how: '房間原本的燈換成暖黃光 2700K的 LED 燈泡（亮度一樣，只有光的顏色變）', est: [150, 400], bulb: true, q: 'LED 燈泡 2700K', en: 'the existing ceiling light bulbs swapped to warm 2700K LED bulbs, so only the light colour changes slightly (same brightness)' },
     { zh: '寢具', how: '奶油色泡泡紗或華夫格床包', est: [600, 1300], q: '奶油色 泡泡紗 床包組', en: 'cream seersucker or waffle bedding' },
     { zh: '毯子', how: '淺米色毯子蓋床尾', pick: () => budPick('throw', p => /米/.test(p.desc)) || budPick('throw'), en: 'a light beige throw on the bed' },
     { zh: '鏡子', how: '拱形落地鏡（靠牆放，不用釘）', est: [500, 1000], q: '拱形 落地鏡', en: 'an arched full-length mirror leaning on the wall' },
@@ -50,6 +53,7 @@ const STYLE_KIT = [
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼深色木紋或黑色的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 深色木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable dark wood-grain or matte black contact paper, keeping exactly the same shapes' },
     { zh: '地板換色', how: '深色木紋或水泥灰的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 深色木紋', en: 'the whole floor covered with dark wood or concrete-grey peel-and-stick vinyl planks' },
+    { zh: '燈泡換色溫', how: '房間原本的燈換成暖黃光 2700K的 LED 燈泡（亮度一樣，只有光的顏色變）', est: [150, 400], bulb: true, q: 'LED 燈泡 2700K', en: 'the existing ceiling light bulbs swapped to warm 2700K LED bulbs, so only the light colour changes slightly (same brightness)' },
     { zh: '寢具', how: '深灰色床包＋咖啡色毯子', est: [600, 1300], q: '深灰 床包組', en: 'dark grey bedding with a brown throw' },
     { zh: '燈光', how: '黑色落地燈換愛迪生燈泡', pick: () => budPick('lamp'), en: 'a black floor lamp with an exposed Edison bulb' },
     { zh: '牆面', how: '磚紋可撕壁紙，只貼床頭那面', est: [500, 900], q: '磚紋 可撕 壁紙', en: 'brick-pattern wallpaper on the wall behind the bed' },
@@ -62,6 +66,7 @@ const STYLE_KIT = [
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼霧白或淺灰的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 霧白', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable matte white or light grey contact paper, keeping exactly the same shapes' },
     { zh: '地板換色', how: '淺灰石紋或水泥灰的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 淺灰石紋', en: 'the whole floor covered with light grey stone or concrete-look peel-and-stick vinyl planks' },
+    { zh: '燈泡換色溫', how: '房間原本的燈換成自然光 4000K的 LED 燈泡（亮度一樣，只有光的顏色變）', est: [150, 400], bulb: true, q: 'LED 燈泡 4000K', en: 'the existing ceiling light bulbs swapped to neutral 4000K LED bulbs, so only the light colour changes slightly (same brightness)' },
     { zh: '寢具', how: '白＋炭灰素面床包（不要圖案、不要流蘇毯）', est: [500, 1200], q: '素色 床包組 炭灰', en: 'plain white and charcoal grey bedding, no throw' },
     { zh: '收納', how: '收納盒統一成灰白色，桌面、地面清空', pick: () => budPick('box'), n: 2, en: 'uniform grey and white storage boxes, clear surfaces and floor' },
     { zh: '燈光', how: '黑色細桿落地燈', pick: () => budPick('lamp'), en: 'a slim black floor lamp' },
@@ -74,6 +79,7 @@ const STYLE_KIT = [
     // 家具換色排第一：面積大、最有感（使用者覺得最重要）
     { zh: '櫃子、書桌換色', how: '原本的櫃子門片、書桌、衣櫃（房東的固定櫃也行）貼胡桃木紋的可撕貼皮，不用換家具', est: [300, 900], q: '可撕 貼皮 胡桃木紋', en: 'the existing cabinets, wardrobe doors and desk top refinished with removable walnut wood-grain contact paper, keeping exactly the same shapes' },
     { zh: '地板換色', how: '胡桃木紋（人字拼更有味道）的 PVC 自黏地板貼，直接貼在原本的地板上，退租撕掉', floor: true, q: '自黏地板貼 胡桃木紋', en: 'the whole floor covered with walnut wood herringbone peel-and-stick vinyl planks' },
+    { zh: '燈泡換色溫', how: '房間原本的燈換成暖黃光 2700K的 LED 燈泡（亮度一樣，只有光的顏色變）', est: [150, 400], bulb: true, q: 'LED 燈泡 2700K', en: 'the existing ceiling light bulbs swapped to warm 2700K LED bulbs, so only the light colour changes slightly (same brightness)' },
     { zh: '抱枕', how: '芥末黃、孔雀綠抱枕', pick: () => budPick('cushion'), n: 2, en: 'mustard yellow and teal cushions' },
     { zh: '寢具', how: '深綠或芥末黃床包', est: [600, 1300], q: '芥末黃 床包組', en: 'deep green or mustard bedding' },
     { zh: '地毯', how: '幾何圖案地毯', pick: () => catPick('rug'), en: 'a geometric-pattern rug' },
@@ -121,11 +127,21 @@ function kitPlan(budget) {
   }
   return { now, later, total };
 }
+// 光線：維持跟照片一樣（亮度、曝光、陰影、窗外光線、時間）；清單有「燈泡換色溫」才准改光的顏色
+function lightRule(now) {
+  const bulb = now.find(k => k.bulb), chosen = typeof DECOR_SEL !== 'undefined' && DECOR_SEL.light;
+  const lamps = ' A new lamp on the list may appear in the room, but it must not change the overall brightness of the room.';
+  // 額外要求裡選了燈光（暖黃光、間接燈條…）：照使用者選的
+  if (chosen) return `Lighting: keep the same brightness, exposure, shadows, daylight from the window and time of day as the photo; the only lighting change is the one the user chose (${chosen.en}).${lamps}`;
+  return (bulb
+    ? `Lighting: keep the same brightness, exposure, shadows, daylight from the window and time of day as the photo; the only lighting change is the colour temperature from the new ${bulb.en.match(/to (.+?) LED/)?.[1] || ''} bulbs. Do not make the room darker, moodier or brighter.`
+    : 'Lighting: keep it exactly as in the photo: same brightness, exposure, colour temperature, shadows, daylight from the window and time of day. Do not make the room darker, moodier, warmer or brighter.') + lamps;
+}
 // 給 AI：只畫預算內要做的改變
 function kitPrompt() {
   if (modeId === 'plan' || !$('#kitWrap') || $('#kitWrap').hidden) return '';
   const { now } = kitPlan(+($('#photoBudget')?.value || 0));
-  return now.length ? `Make ONLY these renter-friendly changes, which are exactly what the user will buy: ${now.map(k => k.en).join('; ')}. Everything not on this list must stay as in the photo: do not replace any furniture with a different model, do not add new furniture, appliances or TVs, and keep every piece's exact shape and construction; furniture may only change colour where this list says so. The style description above only sets colours and mood; do not add its signature items unless they are on this list.` : '';
+  return now.length ? `Make ONLY these renter-friendly changes, which are exactly what the user will buy: ${now.map(k => k.en).join('; ')}. Everything not on this list must stay as in the photo: do not replace any furniture with a different model, do not add new furniture, appliances or TVs, and keep every piece's exact shape and construction; furniture may only change colour where this list says so. The style description above only sets colours and mood; do not add its signature items unless they are on this list. ${lightRule(now)}` : lightRule(now);
 }
 function renderKit() {
   const wrap = $('#kitWrap'); if (!wrap) return;
