@@ -59,7 +59,12 @@ function applyPhotoLayout(lay) {
   const list = (Array.isArray(lay.furniture) ? lay.furniture : []).filter(o => PL_KINDS.includes(o.type)).slice(0, 14).map(o => {
     const x1 = fr(o.x1), x2 = fr(o.x2), y1 = fr(o.y1), y2 = fr(o.y2);
     // 平面圖：x 一樣左到右；y 反過來（照片的遠處＝平面圖上方）
-    return { kind: o.type, ax: Math.min(x1, x2) * W, aw: Math.abs(x2 - x1) * W, ay: (1 - Math.max(y1, y2)) * L, ah: Math.abs(y2 - y1) * L };
+    // 碰到哪些牆、往哪個方向長、床頭靠哪面牆（AI 額外給的，比單看範圍準）
+    const T = new Set((Array.isArray(o.touches) ? o.touches : []).map(w => PL_WALL[w]).filter(Boolean));
+    const head = PL_WALL[o.headWall];
+    if (o.type === 'bed' && head) T.add(head);
+    const long = o.type === 'bed' && head ? (head === 'top' || head === 'bottom' ? 'y' : 'x') : (o.long === 'x' || o.long === 'y' ? o.long : null);
+    return { kind: o.type, ax: Math.min(x1, x2) * W, aw: Math.abs(x2 - x1) * W, ay: (1 - Math.max(y1, y2)) * L, ah: Math.abs(y2 - y1) * L, T, long };
   }).sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || b.aw * b.ah - a.aw * a.ah);
   S.furn = []; S.selected = null;
   const placed = [], missing = [];
@@ -74,23 +79,33 @@ function applyPhotoLayout(lay) {
     // 照片裡本來就有的家具：不用買（購物清單不會出現）
     const f = { id: id++, name, w, d, h, z: 0, x: 0, y: 0, rot: 0, owned: true, photo: true, ...(p ? { pid: p.url } : {}) };
     // 方向：家具長的那一邊對齊 AI 畫的長邊
-    const long = Math.max(w, d), wide = o.aw >= o.ah;
+    const long = Math.max(w, d), wide = o.long ? o.long === 'x' : o.aw >= o.ah;
     f.rot = (w === long) === wide ? 0 : 1;
-    if (Math.abs(o.aw - o.ah) < 15 && kind !== 'bed' && kind !== 'chair') {        // 差不多方的：讓背面靠最近的牆
+    const walls = [...o.T];
+    if (!o.long && walls.length === 1 && kind !== 'bed' && kind !== 'chair') {     // 只靠一面牆、沒說方向：背面靠那面牆
+      f.rot = walls[0] === 'left' || walls[0] === 'right' ? 1 : 0;
+    } else if (!o.long && Math.abs(o.aw - o.ah) < 15 && kind !== 'bed' && kind !== 'chair') {        // 差不多方的：讓背面靠最近的牆
       const nearX = Math.min(o.ax, W - o.ax - o.aw), nearY = Math.min(o.ay, L - o.ay - o.ah);
       f.rot = nearX < nearY ? 1 : 0;
     }
     const ew = f.rot ? d : w, eh = f.rot ? w : d, cx = o.ax + o.aw / 2, cy = o.ay + o.ah / 2;
     // 靠牆：AI 畫到牆邊（或很靠近）就貼牆
     let x = cx - ew / 2, y = cy - eh / 2;
-    if (kind === 'chair') { /* 椅子：照 AI 的位置，不貼牆 */ } else if (o.ax < W * 0.1) x = 0; else if (o.ax + o.aw > W * 0.9) x = W - ew;
-    if (kind === 'chair') { /* 同上 */ } else if (o.ay < L * 0.1) y = 0; else if (o.ay + o.ah > L * 0.9) y = L - eh;
+    if (walls.length) {                     // AI 說碰到哪面牆，就貼那面牆
+      if (o.T.has('left')) x = 0; else if (o.T.has('right')) x = W - ew;
+      if (o.T.has('top')) y = 0; else if (o.T.has('bottom')) y = L - eh;
+    } else if (kind !== 'chair') {          // 沒說：畫到牆邊（或很靠近）就貼牆；椅子照位置不貼牆
+      if (o.ax < W * 0.1) x = 0; else if (o.ax + o.aw > W * 0.9) x = W - ew;
+      if (o.ay < L * 0.1) y = 0; else if (o.ay + o.ah > L * 0.9) y = L - eh;
+    }
     x = Math.round(Math.min(W - ew, Math.max(0, x))); y = Math.round(Math.min(L - eh, Math.max(0, y)));
     let t = { ...f, x, y };
     const ok = c => kind === 'rug' || (!placed.some(q => collide(c, q)) && !S.doors.some(dd => blocksDoor(c, dd)));
     if (!ok(t)) {
       // 原位置放不下：找離照片位置最近、方向一樣優先的空位
-      const dist = c => { const r = rectOf(c.t); return Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy) + (c.t.rot === f.rot ? 0 : 40); };
+      // 方向不同、離開原本靠的牆都扣很多分：照片裡的家具方向盡量不動
+      const touch = (r, wl) => ({ top: r.y <= 0.5, bottom: r.y + r.h >= L - 0.5, left: r.x <= 0.5, right: r.x + r.w >= W - 0.5 }[wl]);
+      const dist = c => { const r = rectOf(c.t); return Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy) + (c.t.rot === f.rot ? 0 : 120) + walls.filter(wl => !touch(r, wl)).length * 80; };
       const cands = spotCandidates(f, kind === 'rack' ? 'cabinet' : kind, placed, rand, true).sort((a, b) => dist(a) - dist(b));
       t = cands[0]?.t || null;
     }
@@ -106,6 +121,61 @@ function applyPhotoLayout(lay) {
   return { count: S.furn.length, missing };
 }
 
+// 把 AI 的答案畫成平面草圖（上＝正對鏡頭的牆、下＝鏡頭這邊），給它第二次對照照片檢查
+function plSketch(lay) {
+  const W = plClamp(lay.roomWidthCm, 150, 800, 300), L = plClamp(lay.roomLengthCm, 150, 800, 350);
+  const k = 420 / Math.max(W, L), pad = 60, cw = Math.round(W * k) + pad * 2, ch = Math.round(L * k) + pad * 2;
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
+  const X = v => pad + v * W * k, Y = v => pad + (1 - v) * L * k;      // y＝1（正對的牆）畫在上面
+  g.strokeStyle = '#000'; g.lineWidth = 4; g.strokeRect(pad, pad, W * k, L * k);
+  g.fillStyle = '#000'; g.font = 'bold 14px sans-serif'; g.textAlign = 'center';
+  g.fillText('BACK WALL (facing the camera)', cw / 2, pad - 12);
+  g.fillText('FRONT: camera stands here', cw / 2, ch - pad + 26);
+  g.save(); g.translate(pad - 14, ch / 2); g.rotate(-Math.PI / 2); g.fillText('LEFT WALL', 0, 0); g.restore();
+  g.save(); g.translate(cw - pad + 14, ch / 2); g.rotate(Math.PI / 2); g.fillText('RIGHT WALL', 0, 0); g.restore();
+  const along = (o, len) => { const p = plClamp(o.pos, 0, 1, 0.5), wpx = plClamp(o.widthCm, 40, 300, 90) * k; return [p, wpx]; };
+  const mark = (o, color) => {
+    const [p, wpx] = along(o); g.fillStyle = color;
+    if (o.wall === 'back') g.fillRect(X(p) - wpx / 2, pad - 6, wpx, 12);
+    else if (o.wall === 'front') g.fillRect(X(p) - wpx / 2, ch - pad - 6, wpx, 12);
+    else if (o.wall === 'left') g.fillRect(pad - 6, Y(p) - wpx / 2, 12, wpx);
+    else if (o.wall === 'right') g.fillRect(cw - pad - 6, Y(p) - wpx / 2, 12, wpx);
+  };
+  (lay.windows || []).forEach(o => mark(o, '#3a8dde'));
+  (lay.doors || []).forEach(o => mark(o, '#c0392b'));
+  g.font = '13px sans-serif';
+  (lay.furniture || []).forEach(o => {
+    const x1 = Math.min(+o.x1 || 0, +o.x2 || 0), x2 = Math.max(+o.x1 || 0, +o.x2 || 0), y1 = Math.min(+o.y1 || 0, +o.y2 || 0), y2 = Math.max(+o.y1 || 0, +o.y2 || 0);
+    g.fillStyle = 'rgba(200,160,110,.35)'; g.strokeStyle = '#7a5636'; g.lineWidth = 2;
+    g.fillRect(X(x1), Y(y2), (x2 - x1) * W * k, (y2 - y1) * L * k); g.strokeRect(X(x1), Y(y2), (x2 - x1) * W * k, (y2 - y1) * L * k);
+    // 床頭畫粗線
+    if (o.type === 'bed' && o.headWall) {
+      g.lineWidth = 6; g.beginPath();
+      const hw = o.headWall;
+      if (hw === 'back') { g.moveTo(X(x1), Y(y2)); g.lineTo(X(x2), Y(y2)); }
+      else if (hw === 'front') { g.moveTo(X(x1), Y(y1)); g.lineTo(X(x2), Y(y1)); }
+      else if (hw === 'left') { g.moveTo(X(x1), Y(y2)); g.lineTo(X(x1), Y(y1)); }
+      else { g.moveTo(X(x2), Y(y2)); g.lineTo(X(x2), Y(y1)); }
+      g.stroke();
+    }
+    g.fillStyle = '#000'; g.fillText(o.type + (o.type === 'bed' ? ' (thick line = headboard)' : ''), X((x1 + x2) / 2), Y((y1 + y2) / 2) + 4);
+  });
+  g.fillStyle = '#555'; g.font = '12px sans-serif'; g.textAlign = 'left';
+  g.fillText('blue = window, red = door', 8, ch - 8);
+  return c.toDataURL('image/png').split(',')[1];
+}
+// 讀照片：第一次讀，第二次把答案畫成草圖請它自己對照、改錯（第二次失敗就用第一次的）
+async function readPhotoLayout() {
+  const first = (await callServer('/api/analyze', { image: photo.b64 })).layout;
+  try {
+    toast('排好了草稿，再請 AI 對照照片檢查一次…');
+    const second = (await callServer('/api/analyze', { image: photo.b64, sketch: plSketch(first), previous: first })).layout;
+    if (Array.isArray(second?.furniture) && second.furniture.length) return second;
+  } catch {}
+  return first;
+}
 // 規劃擺放頁上方的說明：這是推測的，請確認
 function showPhotoNote(html) {
   const el = $('#photoLayoutNote');
@@ -133,9 +203,9 @@ async function photoToPlan(text, btn) {
   btn.disabled = true;
   const old = btn.textContent;
   btn.textContent = '正在看照片裡的擺設…';
-  toast('正在看照片裡的擺設，大約 10 秒…');
+  toast('正在看照片裡的擺設（會看兩次，比較準），大約 20–40 秒…');
   try {
-    if (!photo.layout) photo.layout = (await callServer('/api/analyze', { image: photo.b64 })).layout;
+    if (!photo.layout) photo.layout = await readPhotoLayout();
     const { count, missing } = applyPhotoLayout(photo.layout);
     $('#needText').value = text;
     showView('plan');

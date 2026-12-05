@@ -16,7 +16,6 @@ const OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_BASE = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
 const MAX_BODY = 20 * 1024 * 1024;          // 上傳上限 20 MB（最多 4 張圖）
 const MODEL_NAME = /^[\w.\-:]{1,64}$/;       // 模型名稱只允許安全字元
-const VISION_MODEL = process.env.VISION_MODEL || 'gpt-4.1';   // 看照片裡的擺設用（要判斷遠近、方向，用比較準的模型）
 
 /* ---------- 讀取 .env（不用另外裝 dotenv） ---------- */
 function loadEnv(file) {
@@ -160,7 +159,9 @@ Imagine looking down at the room from the ceiling. Use these plan coordinates, a
 - x: 0 = the left wall in the photo, 1 = the right wall in the photo.
 - y: 0 = the wall behind the camera (where the photographer stands), 1 = the wall facing the camera (the far, back wall).
 For every piece of furniture give its footprint on the floor: x1 < x2 and y1 < y2. A piece that touches a wall must reach that wall exactly (x1 = 0 for the left wall, x2 = 1 for the right wall, y2 = 1 for the back wall).
-Get the orientation right: e.g. a bed whose headboard and pillow are against the back wall and that sticks out toward the camera is long in y (y2 = 1); a bed whose long side runs along the right wall is long in y with x2 = 1; a bed lying across the back wall is long in x.
+Get the orientation right. For every item also give "touches": the walls it is pushed against (e.g. ["back"], ["left","back"] for a corner, [] if free-standing), and "long": "x" if it is longer left-to-right in the plan, "y" if it is longer toward/away from the camera. For a bed also give "headWall": the wall its headboard/pillow end is against.
+Examples: a bed with its pillow against the back wall sticking out toward the camera: headWall "back", long "y", y2 = 1. A bed whose long side runs along the right wall: touches ["right"], long "y", x2 = 1. A desk along the left wall: touches ["left"], long "y", x1 = 0.
+If the photo is taken diagonally into a corner, still pick ONE wall as "back": the one the camera faces most directly (usually the one you see most of). Keep left/right consistent with it: "left" is the wall on the left side of the photo, which meets the back wall at the far left corner.
 Judge depth from perspective: things lower in the photo and larger are nearer the camera (small y). Use the floor lines, ceiling tiles and wall corners to judge positions and the room size.
 Only list what you can actually see. Types: bed, desk, chair, wardrobe, rack (open clothes rail), bookshelf, nightstand, drawer (chest of drawers / plastic drawers), cabinet, sofa, armchair, tvstand, table, coffee, rug. Skip fans, air conditioners, boxes, bags and small objects.
 For doors and windows give the wall ("back", "left", "right", "front" = behind the camera) and "pos", the centre along that wall from 0 to 1, measured in the same plan coordinates (x for the back and front walls, y for the left and right walls).
@@ -169,27 +170,48 @@ Return exactly this shape:
 {"observations": "...", "roomWidthCm": number (left wall to right wall, usually 250-400), "roomLengthCm": number (camera wall to back wall, usually 250-450), "hasOwnBathroom": boolean,
  "doors": [{"wall": "...", "pos": 0-1, "widthCm": number}],
  "windows": [{"wall": "...", "pos": 0-1, "widthCm": number}],
- "furniture": [{"type": "...", "x1": 0-1, "x2": 0-1, "y1": 0-1, "y2": 0-1}]}`;
+ "furniture": [{"type": "...", "x1": 0-1, "x2": 0-1, "y1": 0-1, "y2": 0-1, "touches": [...], "long": "x|y", "headWall": "beds only"}]}`;
+// 看圖模型：先試比較會推理空間的，帳號不能用（找不到、沒權限）就換下一個
+const VISION_MODELS = process.env.VISION_MODEL ? [process.env.VISION_MODEL] : ['gpt-5.2', 'gpt-5', 'gpt-4.1'];
+const CHECK_PROMPT = `The second image is a top-down sketch drawn from your previous answer (shown below). Compare it carefully with the photo, item by item:
+- Is each piece against the same wall as in the photo? Near or far from the camera? Left or right?
+- Is it turned the right way (which direction is it long)? For the bed, is the headboard against the correct wall?
+- Did you miss anything, or invent anything? Is the room size plausible from the floor tiles, doors and furniture sizes?
+Fix every mistake and return the full corrected JSON in exactly the same shape (with new "observations").
+Previous answer:
+`;
+async function visionCall(content) {
+  let last;
+  for (const model of VISION_MODELS) {
+    const r = await fetch(`${OPENAI_BASE}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, response_format: { type: 'json_object' }, messages: [{ role: 'user', content }] }),
+    });
+    const text = await r.text();
+    if (r.ok) {
+      try { return { layout: JSON.parse(JSON.parse(text).choices?.[0]?.message?.content || '{}'), model }; }
+      catch { throw httpError(502, 'AI 回傳的格式看不懂，請再試一次'); }
+    }
+    last = httpError(r.status, explainOpenAIError(r.status, text));
+    if (![400, 403, 404].includes(r.status)) break;      // 額度、金鑰錯誤這類，換模型也沒用
+  }
+  throw last;
+}
 async function analyze(req, res) {
   requireKey();
   rateLimit(req, 'vision', 10);
-  const { image } = await readJson(req);
+  const { image, sketch, previous } = await readJson(req);
   if (!image || typeof image !== 'string') throw httpError(400, '缺少照片');
   const t0 = Date.now();
-  const r = await fetch(`${OPENAI_BASE}/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: VISION_MODEL, response_format: { type: 'json_object' },
-      messages: [{ role: 'user', content: [{ type: 'text', text: ANALYZE_PROMPT }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}`, detail: 'high' } }] }],
-    }),
-  });
-  const text = await r.text();
-  const openaiMs = Date.now() - t0;
-  if (!r.ok) throw httpError(r.status, explainOpenAIError(r.status, text));
-  let layout;
-  try { layout = JSON.parse(JSON.parse(text).choices?.[0]?.message?.content || '{}'); } catch { throw httpError(502, 'AI 回傳的格式看不懂，請再試一次'); }
-  send(res, 200, { layout, openaiMs, model: VISION_MODEL });
+  const content = [{ type: 'text', text: ANALYZE_PROMPT }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}`, detail: 'high' } }];
+  // 第二次：把第一次的答案畫成平面草圖，請它對照照片自己改錯
+  if (typeof sketch === 'string' && sketch && previous) {
+    content.push({ type: 'image_url', image_url: { url: `data:image/png;base64,${sketch}`, detail: 'high' } },
+      { type: 'text', text: CHECK_PROMPT + JSON.stringify(previous).slice(0, 6000) });
+  }
+  const { layout, model } = await visionCall(content);
+  send(res, 200, { layout, openaiMs: Date.now() - t0, model });
 }
 
 /* ---------- 路由 ---------- */

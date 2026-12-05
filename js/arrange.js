@@ -686,10 +686,16 @@ function addForNeeds(text) {
     const k = scoreKind || furnKind(f);
     if (!isHanging(f) && footprint([...placed, f]) > area * 0.5) { failed.push(f); return 'full'; }
     const cands = spotCandidates(f, k, placed, rand);
-    const base = count();                      // 和「現在」比，不是和一開始比
-    for (const c of cands.slice(0, 40)) {
+    // 和「現在」比：新家具自己不能有問題（擋到、拉不開、走不到），也不能讓任何一件原本的家具多出問題
+    const strip = list => list.map(({ _kind, ...o }) => o);
+    const A0 = analyze(strip(placed));
+    for (const c of cands.slice(0, 60)) {
       const t = { ...c.t, _kind: furnKind(f) };
-      if (count([...placed, t]) <= base) { placed.push(t); return 'ok'; }
+      const A = analyze(strip([...placed, t]));
+      if (A.issues[t.id].length || A.global.length > A0.global.length) continue;
+      if (placed.some(o => A.issues[o.id].length > A0.issues[o.id].length)) continue;
+      if (A.walkArea < A0.walkArea - (f.w * f.d) / 10000 - 0.3) continue;      // 不能把走道吃掉（比家具本身佔的多很多）
+      placed.push(t); return 'ok';
     }
     failed.push(f);
     return 'busy';
