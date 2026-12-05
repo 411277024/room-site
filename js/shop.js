@@ -32,6 +32,7 @@ const KIND_TIP = {
 };
 
 const shopLinks = q => [
+  ['蝦皮（便宜的排前面）', `https://shopee.tw/search?keyword=${encodeURIComponent(q)}&order=asc&sortBy=price`],
   ['momo', `https://www.momoshop.com.tw/search/searchShop.jsp?keyword=${encodeURIComponent(q)}`],
   ['PChome', `https://24h.pchome.com.tw/search/?q=${encodeURIComponent(q)}`],
   ['Google 購物', `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(q)}`],
@@ -128,17 +129,25 @@ function renderShop(A = analyze()) {
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
   $('#shopStyle').textContent = `先找尺寸和你排的差不多的，再挑符合「${st.zh}」的（${ss.tip}）。換上面的風格，推薦也會跟著換。`;
   const rows = shopRows();
-  if (!rows.length) { box.innerHTML = '<tbody><tr><td class="empty">房間還是空的，放進家具後這裡會列出要買的東西。</td></tr></tbody>'; $('#shopTotal').textContent = ''; renderSaving([], null, 0); return; }
   const budget = +($('#budget')?.value || 0);
-  const plan = budgetPicks(rows, budget);
-  const total = plan.total;
+  // 房東附的床要買床包、選的改造（js/budget.js）：先算，家具的預算要扣掉這些
+  const extra = typeof renderSaving === 'function' ? renderSaving() : 0;
+  if (!rows.length) {
+    const hasOwned = S.furn.some(f => f.owned);
+    box.innerHTML = `<tbody><tr><td class="empty">${hasOwned ? '家具房東都附了，不用買家具。' : '房間還是空的，放進家具後這裡會列出要買的東西。'}</td></tr></tbody>`;
+    $('#shopTotal').innerHTML = extra ? `另外要花：約 <b>${money(extra)}</b> 起（見下面）${budget ? (extra <= budget ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - extra)}</span>` : `<br><span class="bad">超過預算 ${money(extra - budget)}</span>`) : ''}` : '';
+    return;
+  }
+  const plan = budgetPicks(rows, budget ? Math.max(0, budget - extra) : 0);
+  const total = plan.total, all = total + extra;
   let priced = 0;
   SHOP_SHOWN = [];
-  box.innerHTML = `<thead><tr><th>家具</th><th>數量</th><th>你排的尺寸（寬×深×高）</th><th>推薦的實際商品（IKEA）</th><th>買的時候注意</th><th>其他地方找</th></tr></thead><tbody>` +
+  box.innerHTML = `<thead><tr><th>家具</th><th>數量</th><th>你排的尺寸（寬×深×高）</th><th>推薦的實際商品（IKEA）</th><th>買的時候注意</th><th>想更便宜：其他地方找</th></tr></thead><tbody>` +
     rows.map(({ f, n, ids }, ri) => {
       const kind = furnKind(f), issue = ids.map(id => A.issues[id]?.[0]).find(Boolean);
       const size = `${f.w}×${f.d}×${f.h} cm${zOf(f) ? `，裝在離地 ${zOf(f)} cm` : ''}`;
-      const q = `${ss.kw} ${f.name} ${f.w}x${f.d}`;
+      // 關鍵字：風格＋家具＋寬度（太多條件蝦皮會找不到，深度、高度自己看）
+      const q = `${ss.kw} ${f.name} ${f.w}`;
       // 顯示：照預算選的那件＋另一個選擇（預算換掉的話，另一個就是原本最推薦的）
       const cands = plan.C[ri], k = plan.idx[ri];
       const picks = cands.length ? [cands[k], k > 0 ? cands[0] : cands[1]].filter(Boolean) : [];
@@ -172,7 +181,7 @@ function renderShop(A = analyze()) {
     const ESSENTIAL = new Set(['bed', 'wardrobe', 'desk', 'chair']);
     const opt = rows.map((r, i) => ({ name: r.f.name, cost: (plan.C[i][plan.idx[i]]?.p.price || 0) * r.n, kind: furnKind(r.f) }))
       .filter(x => x.cost && !ESSENTIAL.has(x.kind)).sort((a, b) => b.cost - a.cost);
-    let t = total; const drop = [];
+    let t = all; const drop = [];
     for (const x of opt) { if (t <= budget) break; drop.push(x.name); t -= x.cost; }
     if (drop.length && t <= budget) return `；先不買 ${drop.map(esc).join('、')}（之後再補），就是 ${money(t)}，在預算內`;
     const p = priciest;
@@ -181,14 +190,13 @@ function renderShop(A = analyze()) {
   }
   const owned = S.furn.filter(f => f.owned).map(f => f.name);
   const budgetLine = !priced ? '' : budget
-    ? (total <= budget
-      ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - total)}</span>${swapped ? `（有 ${swapped} 件換成便宜的款式，標「預算內選這個」）` : ''}`
-      : `<br><span class="bad">IKEA 最便宜的款式還是超過預算 ${money(total - budget)}</span>` + (typeof BUD !== 'undefined' && BUD.length ? '，看上面的「小資省錢版」' : dropHint()))
+    ? (all <= budget
+      ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - all)}</span>${swapped ? `（有 ${swapped} 件換成便宜的款式，標「預算內選這個」）` : ''}`
+      : `<br><span class="bad">IKEA 最便宜的款式還是超過預算 ${money(all - budget)}</span>` + dropHint() + '；想更便宜，點每一列右邊的「蝦皮」，便宜的排在前面')
     : (cheap < total ? `<br>填上預算，會幫你換成預算內的款式（每樣都挑最便宜的話是 ${money(cheap)}）` : '');
   const ownedLine = owned.length ? `<br><span class="dim">房東附的（不用買）：${owned.map(esc).join('、')}</span>` : '';
-  renderSaving(rows, plan, budget);      // 小資省錢版、軟裝（js/budget.js）
   $('#shopTotal').innerHTML = priced
-    ? `${budget ? '照預算挑的總價' : '預估總價（每件選最推薦的）'}：<b>${money(total)}</b>${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
+    ? `${budget ? '照預算挑的總價' : '預估總價（每件選最推薦的）'}：<b>${money(extra ? all : total)}</b>${extra ? `（家具 ${money(total)} ＋ 床包、改造約 ${money(extra)} 起，見下面）` : ''}${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
       + budgetLine + ownedLine
       + (typeof CATALOG !== 'undefined' ? `<br><span class="dim">商品資料抓自 ${esc(CATALOG.source)}（${esc(CATALOG.fetched)}），價格和尺寸會變動，以官網為準。「適合這個風格」是依商品顏色和材質推估的。</span>` : '')
     : '';
