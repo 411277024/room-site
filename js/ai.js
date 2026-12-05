@@ -436,7 +436,7 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
   const realism = 'Furniture sizes must be realistic for the room. Do not draw any text, labels or numbers.';
   const p = {
     style: [`Redesign the interior of this exact ${room} in ${st.en}.`, 'Keep the same camera angle and perspective.', keepShell,
-      'Keep every piece of furniture in its current position and similar size; do not move, add or remove furniture; only change materials, colours, textiles, lighting and decorations.',
+      'Keep every piece of furniture in its current position, with the same size, shape and construction; do not move, add, remove or replace furniture with a different model.',
       realism, 'The result must look like a real photograph taken in the same room.'],
     empty: [`This photo shows an empty or nearly empty room. Furnish and decorate it as a ${room} in ${st.en}.`, 'Keep the same camera angle and perspective.', keepShell,
       'Add a complete, realistic furniture set that fits the room size and leaves a clear walking path from the door.',
@@ -453,7 +453,7 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
   // 風格要一眼看得出來，不要每種都畫成一樣的米色木頭風
   const distinct = modeId === 'plan'
     ? 'The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it.'
-    : `The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it. If the existing furniture colour clashes with the style, it may be shown refinished in a style-appropriate colour (as with removable contact paper).`;
+    : `The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it.`;
   return [...p, distinct, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
 }
 
