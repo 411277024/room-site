@@ -284,10 +284,15 @@ function init() {
       const s = Math.max(0.6, Math.min(w, d) / 14);
       plantPot(g, 0, 0, 0, s, rng(opt.seed || 3));
     },
+    structure(g, w, d, h) {            // 柱子、缺角：和牆一樣的材質，頂端深色收邊
+      const m = box(w, h, d, MAT.wall, 0, 0, 0); m.castShadow = false; g.add(m);
+      g.add(box(w, 2, d, MAT.wallEdge, 0, h, 0));
+    },
     generic(g, w, d, h) { g.add(box(w, h, d, MAT.fabricSoft, 0, 0, 0, Math.min(4, h / 4))); },
   };
 
   function typeOf(f) {
+    if (f.fixed) return 'structure';
     const n = f.name, z = zOf(f);
     if (isFlat(f) || /地毯|地墊/.test(n)) return 'rug';
     if (/床頭櫃|抽屜櫃|文件櫃/.test(n)) return 'nightstand';
@@ -448,6 +453,14 @@ function init() {
     const { W, L } = S.room;
     const near = { top: pos.z < 0, bottom: pos.z > L, left: pos.x < 0, right: pos.x > W };
     for (const id in wallsFull) { wallsFull[id].visible = !near[id]; wallsStub[id].visible = near[id]; }
+    // 柱子、缺角貼著靠近鏡頭的牆：跟著那面牆一起變矮，才不會擋住房間裡面
+    for (const f of S.furn) {
+      if (!f.fixed) continue;
+      const it = groups.get(f.id); if (!it) continue;
+      const r = rectOf(f);
+      const touchNear = (r.y <= 0.5 && near.top) || (r.y + r.h >= L - 0.5 && near.bottom) || (r.x <= 0.5 && near.left) || (r.x + r.w >= W - 0.5 && near.right);
+      it.model.scale.y = touchNear ? Math.min(1, 14 / Math.max(f.h, 1)) : 1;
+    }
     return near;
   }
 
@@ -740,7 +753,7 @@ function init() {
     // 上色版本：每件家具換成單一顏色
     const swapped = [];
     for (const f of S.furn) {
-      const it = groups.get(f.id); if (!it) continue;
+      const it = groups.get(f.id); if (!it || f.fixed) continue;
       const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setStyle(aiColorOf(f).top) });
       it.model.traverse(o => { if (o.isMesh) { swapped.push([o, o.material]); o.material = mat; } });
     }

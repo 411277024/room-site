@@ -175,8 +175,12 @@ function analyze(list = S.furn) {
     // 地毯本來就是踩在上面的，不用檢查
   }
 
-  const used = list.filter(blocksWalk).reduce((s, f) => s + f.w * f.d, 0);
-  return { issues, global, warn, reach, cover, narrow, nx, ny, walkArea: coverCount * CELL * CELL / 10000, usedRatio: used / (W * L) };
+  // 家具佔地：不算柱子、缺角；分母也扣掉它們佔掉的面積
+  const used = list.filter(f => blocksWalk(f) && !f.fixed).reduce((s, f) => s + f.w * f.d, 0);
+  const structArea = list.filter(f => f.fixed).reduce((s, f) => s + f.w * f.d, 0);
+  // 柱子、缺角是房間本身的結構，不檢查它擋到什麼（撞到它的家具才算問題）
+  list.forEach(f => { if (f.fixed) issues[f.id] = issues[f.id].filter(t => t.startsWith('超出')); });
+  return { issues, global, warn, reach, cover, narrow, nx, ny, walkArea: coverCount * CELL * CELL / 10000, usedRatio: used / Math.max(1, W * L - structArea) };
 }
 const countIssues = a => Object.values(a.issues).reduce((s, v) => s + v.length, 0) + a.global.length;
 
@@ -366,7 +370,10 @@ function draw(A) {
   [...S.furn].sort((a, b) => order(a) - order(b) || zOf(a) - zOf(b)).forEach(f => {
     const r = rectOf(f), bad = A.issues[f.id]?.length, sel = f.id === S.selected;
     const x = X(r.x), y = Y(r.y), w = Lg(r.w), h = Lg(r.h);
-    if (isFlat(f)) {
+    if (f.fixed) {           // 房間結構（柱子、缺角）：畫成和牆一樣的深色實心
+      ctx.fillStyle = C.ink; ctx.fillRect(x, y, w, h);
+      if (bad) { ctx.strokeStyle = C.alert; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2); }
+    } else if (isFlat(f)) {
       ctx.fillStyle = 'rgba(205,167,108,.18)'; ctx.fillRect(x, y, w, h);
       ctx.setLineDash([3, 3]); ctx.strokeStyle = C.oakDeep; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1); ctx.setLineDash([]);
     } else if (isHanging(f)) {
@@ -589,7 +596,7 @@ function renderList(A) {
     const is = A.issues[f.id], sel = f.id === S.selected;
     return `<li class="fitem ${sel ? 'is-sel' : ''} ${is.length ? 'is-bad' : ''} ${isHanging(f) ? 'is-hang' : ''}" data-id="${f.id}">
       <button class="fhead" data-act="sel" aria-expanded="${sel}"><span class="fdot"></span><span class="fname">${esc(f.name)}</span>
-        <span class="fdim">${f.w}×${f.d}×${f.h}${isHanging(f) ? `，離地 ${zOf(f)}` : ''}</span></button>
+        <span class="fdim">${f.fixed ? '房間結構・' : ''}${f.w}×${f.d}${f.fixed ? '' : `×${f.h}`}${isHanging(f) ? `，離地 ${zOf(f)}` : ''}</span></button>
       ${is.length ? `<ul class="fissues">${is.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${sel ? `<div class="fedit">
         <div class="field-row four">
@@ -675,7 +682,22 @@ function dropFurniture(presetIdx, cx, cy) {
   return f0;
 }
 
+/* 房間形狀：柱子／管道間、切掉一個角（L 型房間）。
+   這些是房間結構（fixed），自動排、加家具都不會移動它們，只會避開；使用者可以拖曳、改寬深 */
+function addStructure(kind) {
+  const { W, L, H } = S.room;
+  const f = kind === 'pillar'
+    ? { id: nextId++, name: '柱子', w: 40, d: 40, h: H, z: 0, x: W - 40, y: 0, rot: 0, fixed: true }
+    : { id: nextId++, name: '缺角', w: Math.round(W * 0.3 / 5) * 5, d: Math.round(L * 0.3 / 5) * 5, h: H, z: 0, x: 0, y: 0, rot: 0, fixed: true };
+  if (kind !== 'pillar') { f.x = W - f.w; f.y = L - f.d; }
+  S.furn.push(f); S.selected = f.id;
+  refresh();
+  toast(kind === 'pillar' ? '加了一根柱子：拖曳到實際的位置，寬、深可以在下面清單改' : '切掉了右下角：拖曳到實際缺角的位置，寬、深可以在下面清單改');
+}
+
 function bindPlan() {
+  $('#addPillar').onclick = () => addStructure('pillar');
+  $('#addNotch').onclick = () => addStructure('notch');
   const onChip = e => { const b = e.target.closest('.chip'); if (b) tryAdd(...PRESETS[b.dataset.i]); };
   $('#presets').onclick = onChip;
   $('#presetsHang').onclick = onChip;

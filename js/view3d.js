@@ -221,7 +221,7 @@ function describeLayoutForAI(info = null) {
     const d = v.d < -.3 ? 'back' : v.d > .3 ? 'front' : 'middle';
     return d === 'middle' && h === 'center' ? 'the middle' : `the ${d}-${h}`;
   };
-  const lines = S.furn.map(f => {
+  const lines = S.furn.filter(f => !f.fixed).map(f => {
     const r = rectOf(f), touch = [];
     if (r.y <= .5) touch.push('top'); if (r.y + r.h >= L - .5) touch.push('bottom');
     if (r.x <= .5) touch.push('left'); if (r.x + r.w >= W - .5) touch.push('right');
@@ -238,8 +238,9 @@ function describeLayoutForAI(info = null) {
   return [
     `Room: ${W}×${L} cm floor, ceiling ${H} cm.`,
     `Openings: ${openings.join('; ') || 'none'}. These are the ONLY windows and doors: do not add any other door, window or opening anywhere.`,
-    `Each coloured object below is exactly one piece of furniture. Draw exactly these ${S.furn.length} pieces, each at the same place, size and orientation as its coloured object; do not move, swap, merge or replace them, and do not add any other large furniture.`,
+    `Each coloured object below is exactly one piece of furniture. Draw exactly these ${S.furn.filter(f => !f.fixed).length} pieces, each at the same place, size and orientation as its coloured object; do not move, swap, merge or replace them, and do not add any other large furniture.`,
     ...lines,
+    ...(S.furn.some(f => f.fixed) ? ['The plain wall-coloured blocks are parts of the building (pillars or a cut-off corner of an L-shaped room); keep them as walls.'] : []),
     'The colours only identify the furniture; use real materials in the chosen style instead of these colours.',
   ].join('\n');
 }

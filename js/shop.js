@@ -40,7 +40,7 @@ const shopLinks = q => [
 function shopRows() {
   // 同名同尺寸的合併成一列，顯示數量
   const groups = new Map();
-  S.furn.forEach(f => {
+  S.furn.filter(f => !f.fixed).forEach(f => {
     const k = [f.name, f.w, f.d, f.h, zOf(f)].join('|');
     if (!groups.has(k)) groups.set(k, { f, n: 0, ids: [] });
     const g = groups.get(k); g.n++; g.ids.push(f.id);

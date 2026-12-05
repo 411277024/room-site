@@ -12,6 +12,7 @@
 
 /* 家具種類：和 scene3d.js 的模型對應 */
 function furnKind(f) {
+  if (f.fixed) return 'structure';         // 房間結構（柱子、缺角）
   const n = f.name, z = zOf(f);
   if (isFlat(f) || /地毯|地墊/.test(n)) return 'rug';
   if (/床頭櫃/.test(n)) return 'nightstand';
@@ -97,6 +98,74 @@ function clearancePenalty(t, kind, placed) {
   return p;
 }
 
+/* ---------- 因地制宜：尺寸要配合房間和位置 ---------- */
+// 每種家具佔房間面積的「合適比例」：大房間配大沙發、小房間配小的
+const SIZE_PROP = { sofa: 0.075, armchair: 0.04, coffee: 0.025, tvstand: 0.03, wardrobe: 0.045, bookshelf: 0.02, cabinet: 0.03, desk: 0.045, table: 0.06, rug: 0.13, bed: 0.12 };
+const SIZE_RANGE = { desk: [80, 160], wardrobe: [75, 160], bookshelf: [40, 120], nightstand: [35, 60], sofa: [140, 230], coffee: [60, 120], tvstand: [100, 200],
+  table: [70, 160], cabinet: [60, 160], rug: [100, 250], armchair: [55, 95], bed: [85, 200], sidetable: [30, 60], drawer: [30, 60] };
+const ALT_CK = { sofa: 'sofa', armchair: 'armchair', coffee: 'coffee', tvstand: 'tvstand', wardrobe: 'wardrobe', bookshelf: 'bookshelf', cabinet: 'cabinet',
+  desk: 'desk', rug: 'rug', table: 'table', nightstand: 'nightstand', drawer: 'nightstand', sidetable: 'coffee', bed: 'bed' };
+const longSide = r => Math.max(r.w, r.h);
+
+/* 一件家具可以換成的尺寸：只有「系統挑的 IKEA 商品、尺寸沒被使用者改過」才會換，
+   使用者自己放、自己改過尺寸的家具不動 */
+function altsFor(f) {
+  if (!f.pid || f.fixed || isHanging(f) || typeof CATALOG === 'undefined') return [f];
+  const kind = furnKind(f), ck = ALT_CK[kind];
+  const cur = CATALOG.items.find(p => p.url === f.pid);
+  if (!ck || !cur || !((cur.w === f.w && cur.d === f.d) || (cur.w === f.d && cur.d === f.w))) return [f];
+  const { W, L, H } = S.room, [lo, hi] = SIZE_RANGE[kind] || [0, 999];
+  let pool = CATALOG.items.filter(p => p.kind === ck && p.url !== f.pid && p.w >= lo && p.w <= hi && p.w <= Math.max(W, L) && p.d <= Math.min(W, L) && p.h <= H - 5);
+  if (kind === 'bed') pool = pool.filter(p => Math.abs(p.w - f.w) <= 30);          // 單人床還是單人床
+  if (kind === 'drawer') pool = pool.filter(p => /抽屜/.test(p.desc));
+  if (kind === 'bookshelf') pool = pool.filter(p => p.h >= 100);
+  const st = pool.filter(p => p.styles.includes(styleIdx));
+  if (st.length >= 2) pool = st;                                                // 符合風格的優先
+  pool.sort((a, b) => a.w * a.d - b.w * b.d);
+  const picks = pool.length <= 3 ? pool : [pool[0], pool[Math.floor(pool.length / 2)], pool[pool.length - 1]];
+  return [f, ...picks.map(p => ({ ...f, w: p.w, d: p.d, h: kind === 'rug' ? f.h : p.h, pid: p.url }))];
+}
+
+function fitScore(t, kind, placed) {
+  const r = rectOf(t), { W, L } = S.room;
+  let s = 0;
+  // 1. 和房間大小相配
+  const prop = SIZE_PROP[kind];
+  if (prop) {
+    const k = (r.w * r.h) / (W * L) / prop;          // 1 = 剛好；> 1 太大；< 1 太小
+    s -= k > 1 ? Math.min(7, (k - 1) * 5) : Math.min(3, (1 - k) * 2.5);   // 太大比太小更扣分（小房間不要塞大沙發）
+  }
+  // 2. 靠牆的家具：左右兩邊剛好貼齊牆或其他家具最好；留下 1～35 cm 的縫是沒用的死角
+  const wall = backWallOf(t);
+  if (wall && !isFlat(t)) {
+    const alongX = wall === 'top' || wall === 'bottom';
+    const lo = alongX ? r.x : r.y, hi = alongX ? r.x + r.w : r.y + r.h, size = alongX ? W : L;
+    let gL = lo, gR = size - hi;
+    placed.forEach(o => {
+      if (isFlat(o) || isHanging(o)) return;
+      const q = rectOf(o);
+      const sameBand = alongX ? (q.y < r.y + r.h && q.y + q.h > r.y) : (q.x < r.x + r.w && q.x + q.w > r.x);
+      if (!sameBand) return;
+      const qlo = alongX ? q.x : q.y, qhi = alongX ? q.x + q.w : q.y + q.h;
+      if (qhi <= lo + 0.5) gL = Math.min(gL, lo - qhi);
+      if (qlo >= hi - 0.5) gR = Math.min(gR, qlo - hi);
+    });
+    // 同一面牆上的門也算邊界：家具剛好停在門邊不算死角
+    S.doors.filter(d => d.wall === wall).forEach(d => {
+      if (d.pos + d.width <= lo + 0.5) gL = Math.min(gL, lo - (d.pos + d.width));
+      if (d.pos >= hi - 0.5) gR = Math.min(gR, d.pos - hi);
+    });
+    for (const g of [gL, gR]) { if (g <= 0.5) s += 0.6; else if (g < 35) s -= 2.5; }
+  }
+  // 3. 和相關的家具成比例
+  const nearestK = k => placed.filter(o => o._kind === k).sort((a, b) => dist(centerOf(rectOf(a)), centerOf(r)) - dist(centerOf(rectOf(b)), centerOf(r)))[0];
+  const sofa = nearestK('sofa');
+  if (kind === 'coffee' && sofa) { const k = longSide(r) / longSide(rectOf(sofa)); s += k >= 0.45 && k <= 0.75 ? 3 : -2; }
+  if (kind === 'tvstand' && sofa) { const k = longSide(r) / longSide(rectOf(sofa)); s += k >= 0.7 && k <= 1.3 ? 2 : -1; }
+  if (kind === 'rug') { const ct = nearestK('coffee') || sofa; if (ct && longSide(r) >= longSide(rectOf(ct)) + 50) s += 2; }
+  return s;
+}
+
 /* 一個候選位置的分數：越高越好 */
 function spotScore(t, kind, placed) {
   const r = rectOf(t), c = centerOf(r), { W, L } = S.room;
@@ -120,6 +189,7 @@ function spotScore(t, kind, placed) {
   if (!isHanging(t) && kind !== 'rug') S.doors.forEach(d => { const e = doorEntry(d); if (dist(e, c) < Math.max(r.w, r.h) / 2 + 70) s -= 4; });
   // 使用空間（衣櫃門前、書桌前、沙發前…）要留出來
   s -= clearancePenalty(t, kind, placed);
+  s += fitScore(t, kind, placed);
   // 牆上的東西不要裝在床的正上方（電視、吊櫃、冷氣會壓迫、也有掉落的危險）
   if (isHanging(t) && placed.some(o => o._kind === 'bed' && overlap(rectOf(o), r))) s -= kind === 'wallshelf' ? 5 : 12;
 
@@ -299,14 +369,20 @@ function bestSpot(f, kind, placed, rand, strict = true, wallReq = null) {
 
 function arrangeOnce(items, seed, anchor = null) {
   const rand = seeded(seed);
-  const order = items.map(f => ({ ...f, _kind: furnKind(f) }))
+  const fixed = items.filter(f => f.fixed).map(f => ({ ...f, _kind: 'structure' }));   // 房間結構：原地不動
+  const order = items.filter(f => !f.fixed).map(f => ({ ...f, _kind: furnKind(f) }))
     .sort((a, b) => (KIND_ORDER[a._kind] - KIND_ORDER[b._kind]) || (b.w * b.d - a.w * a.d) || (rand() - 0.5));
   // 同一組的順序偶爾對調，增加變化
   for (let i = 1; i < order.length; i++) if (KIND_ORDER[order[i]._kind] === KIND_ORDER[order[i - 1]._kind] && rand() < 0.3) [order[i], order[i - 1]] = [order[i - 1], order[i]];
-  const placed = [], missing = [];
+  const placed = [...fixed], missing = [];
   let rel = 0;
   for (const f of order) {
-    const spot = bestSpot(f, f._kind, placed, rand, true, anchor && f.id === anchor.id ? anchor : null);
+    // 因地制宜：系統挑的家具有好幾種真實尺寸可以選，每種都試，挑最適合這個房間、這個位置的
+    let spot = null;
+    for (const alt of altsFor(f)) {
+      const sp = bestSpot(alt, f._kind, placed, rand, true, anchor && f.id === anchor.id ? anchor : null);
+      if (sp && (!spot || sp.s > spot.s)) spot = sp;
+    }
     if (spot) { placed.push({ ...spot.t, _kind: f._kind }); rel += spot.s; } else missing.push(f.name);
   }
   const list = placed.map(({ _kind, ...f }) => f);
@@ -360,7 +436,7 @@ function pickProduct(kind, opts) {
 function pickFurniture(roomType, keepExisting) {
   const { W, L, H } = S.room, area = W * L;
   const pkg = PACKAGES[roomType] || PACKAGES.bedroom;
-  const kept = keepExisting ? S.furn.map(f => ({ ...f })) : [];
+  const kept = S.furn.filter(f => keepExisting || f.fixed).map(f => ({ ...f }));   // 房間結構一定保留
   const keptKinds = kept.map(furnKind);
   const footprint = list => list.filter(blocksWalk).reduce((s, f) => s + f.w * f.d, 0);
   const double = area >= 120000 && Math.min(W, L) >= 300 && roomType !== 'kids';
@@ -442,11 +518,11 @@ async function repairPlan(r, keepId) {
   let cur = issuesOf(list);
   for (let pass = 0; pass < 3 && cur > 0; pass++) {
     const A = analyze(strip(list));
-    const bad = new Set(list.filter(f => A.issues[f.id]?.length).map(f => f.id));
+    const bad = new Set(list.filter(f => A.issues[f.id]?.length && !f.fixed).map(f => f.id));
     // 擋住別人的也要一起動：在有問題的家具正面前方的那些家具
     list.filter(f => bad.has(f.id) && !isHanging(f) && !isFlat(f)).forEach(f => {
       const z = frontZone(f, 50);
-      list.forEach(o => { if (o.id !== f.id && !isFlat(o) && !isHanging(o) && overlap(z, rectOf(o))) bad.add(o.id); });
+      list.forEach(o => { if (o.id !== f.id && !o.fixed && !isFlat(o) && !isHanging(o) && overlap(z, rectOf(o))) bad.add(o.id); });
     });
     let improved = false;
     for (const id of bad) {
