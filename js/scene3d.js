@@ -429,7 +429,8 @@ function init() {
     S.doors.forEach(d => {
       const hinge = { top: [d.pos, 0], bottom: [d.pos, L], left: [0, d.pos], right: [W, d.pos] }[d.wall];
       const along = (d.wall === 'top' || d.wall === 'bottom') ? [1, 0] : [0, 1];
-      const into = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0] }[d.wall];
+      const in0 = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0] }[d.wall];
+      const into = d.out ? [-in0[0], -in0[1]] : in0;                 // 往外開：扇形畫在牆外
       const a0 = Math.atan2(along[1], along[0]), a1 = Math.atan2(into[1], into[0]);
       let sweep = a1 - a0; while (sweep > Math.PI) sweep -= 2 * Math.PI; while (sweep < -Math.PI) sweep += 2 * Math.PI;
       const shape = new THREE.Shape(); shape.moveTo(hinge[0], hinge[1]);

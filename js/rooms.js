@@ -66,7 +66,7 @@ function startRoom(type) {
   if ($('#pickerClear').checked) { S.furn = S.furn.filter(f => f.fixed || f.owned); S.selected = null; }
   // 套房多一扇浴室門；雅房沒有
   S.doors = S.doors.filter(d => !d.bath);
-  if (type === 'studio') S.doors.push({ wall: 'right', pos: 30, width: 70, dh: 200, bath: true });
+  if (type === 'studio') S.doors.push({ wall: 'right', pos: 30, width: 70, dh: 200, bath: true, out: true });   // 浴室門通常往浴室裡開，不佔房間
   renderOpenings();
   // 房東附的家具：照勾選同步——沒勾的拿掉，勾了、房間裡還沒有的放進去
   const added = [];

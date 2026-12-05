@@ -233,7 +233,7 @@ function describeLayoutForAI(info = null) {
   });
   const openings = [
     ...S.windows.map(o => `a window on ${wallLabel(o.wall)}`),
-    ...S.doors.map(o => `a door on ${wallLabel(o.wall)}`),
+    ...S.doors.map(o => `a door on ${wallLabel(o.wall)}${o.out ? ' (it opens outward, out of the room)' : ''}`),
   ];
   return [
     `Room: ${W}×${L} cm floor, ceiling ${H} cm.`,

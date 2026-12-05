@@ -52,7 +52,10 @@ function zoneOf(o, depth = o.width) {
   }
 }
 // 擋門：在開門範圍內，而且比門框低
-const blocksDoor = (f, d) => !isFlat(f) && overlap(rectOf(f), zoneOf(d)) && zOf(f) < (d.dh || 210);
+// 往外開的門不會掃進房間，只要門口前 30 cm 留給人進出就好（動線另外檢查）
+const DOOR_OUT_CLEAR = 30;
+const doorZone = d => zoneOf(d, d.out ? DOOR_OUT_CLEAR : d.width);
+const blocksDoor = (f, d) => !isFlat(f) && overlap(rectOf(f), doorZone(d)) && zOf(f) < (d.dh || 210);
 // 窗前要檢查的範圍：一般窗 40 cm；可以進出的落地窗要留 60 cm 通道
 const VIEW_LOW = 80;     // 採光和視線：只看離地 80 cm 以上的部分，矮家具放窗前不算擋窗
 const winZone = w => zoneOf(w, w.door ? 60 : 40);
@@ -84,7 +87,7 @@ function analyze(list = S.furn) {
     const r = rectOf(f);
     if (r.x < -.01 || r.y < -.01 || r.x + r.w > W + .01 || r.y + r.h > L + .01) issues[f.id].push('超出房間範圍');
     if (zOf(f) + f.h > H + .01) issues[f.id].push(`頂端 ${zOf(f) + f.h} cm，超過天花板（${H} cm）`);
-    S.doors.forEach((d, i) => { if (blocksDoor(f, d)) issues[f.id].push(`擋到門 ${i + 1}，門會打不開`); });
+    S.doors.forEach((d, i) => { if (blocksDoor(f, d)) issues[f.id].push(d.out ? `擋到門 ${i + 1} 的門口，進出會卡住` : `擋到門 ${i + 1}，門會打不開（如果門是往外開的，到左邊「門和窗戶」勾「往外開」）`); });
     S.windows.forEach((w, i) => {
       if (blocksWinPath(f, w)) issues[f.id].push(`擋到窗戶 ${i + 1} 的出入口（落地窗前要留 60 cm 走道）`);
       else if (blocksWinLight(f, w)) issues[f.id].push(`擋住窗戶 ${i + 1} 的採光（窗戶在離地 ${w.sill ?? 90}～${winTop(w)} cm）`);
@@ -356,7 +359,7 @@ function draw(A) {
 
   // 開門範圍
   S.doors.forEach(d => {
-    const z = zoneOf(d);
+    const z = doorZone(d);
     ctx.fillStyle = 'rgba(28,27,25,.05)'; ctx.fillRect(X(z.x), Y(z.y), Lg(z.w), Lg(z.h));
   });
 
@@ -427,12 +430,14 @@ function draw(A) {
     ctx.fillStyle = C.paper; ctx.fillRect(s.x, s.y, s.w, s.h);
     const Hh = { top: [d.pos, 0], bottom: [d.pos, L], left: [0, d.pos], right: [W, d.pos] }[d.wall];
     const a = (d.wall === 'top' || d.wall === 'bottom') ? [1, 0] : [0, 1];
-    const n = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0] }[d.wall];
+    const n0 = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0] }[d.wall];
+    const n = d.out ? [-n0[0], -n0[1]] : n0;                       // 往外開：門扇畫在牆外
+    const rr = d.out ? Math.min(d.width, (PAD - 6) / scale) : d.width;   // 牆外空間有限，畫小一點示意
     ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(X(Hh[0]), Y(Hh[1])); ctx.lineTo(X(Hh[0] + n[0] * d.width), Y(Hh[1] + n[1] * d.width)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(Hh[0]), Y(Hh[1])); ctx.lineTo(X(Hh[0] + n[0] * rr), Y(Hh[1] + n[1] * rr)); ctx.stroke();
     const a0 = Math.atan2(a[1], a[0]), a1 = Math.atan2(n[1], n[0]);
     ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath();
-    ctx.arc(X(Hh[0]), Y(Hh[1]), Lg(d.width), a0, a1, ((a1 - a0 + 2 * Math.PI) % (2 * Math.PI)) > Math.PI);
+    ctx.arc(X(Hh[0]), Y(Hh[1]), Lg(rr), a0, a1, ((a1 - a0 + 2 * Math.PI) % (2 * Math.PI)) > Math.PI);
     ctx.stroke(); ctx.setLineDash([]);
   });
 
@@ -469,7 +474,7 @@ function drawProblems(A, X, Y, Lg) {
     ctx.strokeStyle = C.alert; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
     ctx.strokeRect(X(z.x), Y(z.y), Lg(z.w), Lg(z.h)); ctx.setLineDash([]);
   };
-  S.doors.forEach(d => blocksDoor(focus, d) && mark(zoneOf(d)));
+  S.doors.forEach(d => blocksDoor(focus, d) && mark(doorZone(d)));
   S.windows.forEach(w => blocksWindow(focus, w) && mark(winZone(w)));
   S.furn.forEach(o => o.id !== focus.id && collide(focus, o) && mark(rectOf(o)));
 
@@ -624,7 +629,9 @@ function renderOpenings() {
   const num = (k, v, label) => `<input data-k="${k}" type="number" min="0" value="${v}" aria-label="${label}">`;
   const del = '<button class="icon-btn" data-k="del" aria-label="刪除">×</button>';
   $('#doors').innerHTML = (S.doors.length ? '<div class="opening door head"><span>牆</span><span>位置</span><span>寬</span><span>門高</span><span></span></div>' : '') +
-    S.doors.map((o, i) => `<div class="opening door" data-kind="doors" data-i="${i}">${sel(o)}${num('pos', o.pos, '位置（cm）')}${num('width', o.width, '寬度（cm）')}${num('dh', o.dh ?? 210, '門高（cm）')}${del}</div>`).join('');
+    S.doors.map((o, i) => `<div class="opening door" data-kind="doors" data-i="${i}">${sel(o)}${num('pos', o.pos, '位置（cm）')}${num('width', o.width, '寬度（cm）')}${num('dh', o.dh ?? 210, '門高（cm）')}${del}
+      <label style="grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--ink-soft);margin:0 0 6px">
+        <input type="checkbox" data-k="out" style="width:auto" ${o.out ? 'checked' : ''}>往外開（開門不佔房間空間，門後也能放家具）</label></div>`).join('');
   $('#windows').innerHTML = (S.windows.length ? '<div class="opening win head"><span>牆</span><span>位置</span><span>寬</span><span>窗台</span><span>窗高</span><span></span></div>' : '') +
     S.windows.map((o, i) => `<div class="opening win" data-kind="windows" data-i="${i}">${sel(o)}${num('pos', o.pos, '位置（cm）')}${num('width', o.width, '寬度（cm）')}${num('sill', o.sill ?? 90, '窗台離地高度（cm）')}${num('wh', o.wh ?? 120, '窗戶高度（cm）')}${del}
       <label style="grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--ink-soft);margin:0 0 6px">
@@ -777,7 +784,7 @@ function bindPlan() {
     const r = e.target.closest('.opening'); if (!r || !r.dataset.kind) return;
     const arr = S[r.dataset.kind], i = +r.dataset.i, k = e.target.dataset.k;
     if (k === 'del') { arr.splice(i, 1); renderOpenings(); }
-    else if (k === 'door') arr[i].door = e.target.checked;
+    else if (k === 'door' || k === 'out') arr[i][k] = e.target.checked;
     else if (k) arr[i][k] = k === 'wall' ? e.target.value : Math.max(0, +e.target.value || 0);
     refresh();
   };
