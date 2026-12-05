@@ -50,6 +50,11 @@ function shopRows() {
 
 /* ---------- 推薦實際商品（js/catalog-data.js，IKEA 官網資料） ----------
    找同種類、尺寸最接近你排的大小的商品；符合目前風格的優先 */
+// 商品資料檢查：有些「配件」被歸在家具類別（例如 12 cm 高的書桌延伸櫃、5 cm 的椅墊），太矮的不是真的家具，拿掉
+if (typeof CATALOG !== 'undefined') {
+  const MIN_H = { bed: 20, wardrobe: 120, desk: 60, chair: 40, armchair: 50, sofa: 50, bookshelf: 60, nightstand: 30, tvstand: 30, cabinet: 40, table: 60, coffee: 25 };
+  CATALOG.items = CATALOG.items.filter(p => !(p.h < (MIN_H[p.kind] || 0)));
+}
 const CATALOG_KIND = { bed: ['bed'], wardrobe: ['wardrobe'], sofa: ['sofa'], bookshelf: ['bookshelf'], desk: ['desk'], vanity: ['desk'],
   chair: ['chair'], armchair: ['armchair'], sidetable: ['coffee'], drawer: ['nightstand', 'cabinet'], nightstand: ['nightstand'], coffee: ['coffee'], tvstand: ['tvstand'], rug: ['rug'],
   wallshelf: ['wallshelf'], mirror: ['mirror'], table: ['table'], cabinet: ['cabinet'] };
@@ -84,24 +89,60 @@ function matchProducts(f, limit = 2) {
 }
 const money = n => 'NT$' + n.toLocaleString('zh-TW');
 
+/* ---------- 照預算挑商品 ----------
+   每件先用最推薦的（尺寸合、風格對）；超過預算就一次換一件：
+   挑「省最多錢、又最不傷尺寸和風格」的那件換成便宜一點的，直到預算內或沒得換 */
+function budgetPicks(rows, budget) {
+  const C = rows.map(({ f }) => matchProducts(f, 99).filter((x, i) => i === 0 || x.fits || x.near));
+  const idx = C.map(() => 0);
+  const price = (i, j = idx[i]) => (C[i][j]?.p.price || 0) * rows[i].n;
+  const sum = () => C.reduce((t, _, i) => t + price(i), 0);
+  let total = sum();
+  while (budget && total > budget) {
+    let best = null;
+    C.forEach((c, i) => {
+      const cur = c[idx[i]]; if (!cur) return;
+      c.forEach((x, j) => {
+        if (x.p.price >= cur.p.price) return;
+        const save = price(i) - price(i, j);
+        const loss = 1 + (cur.styleOk && !x.styleOk ? 2 : 0) + (cur.fits && !x.fits ? 3 : 0) + 0.15 * j;
+        if (!best || save / loss > best.v) best = { i, j, v: save / loss };
+      });
+    });
+    if (!best) break;
+    idx[best.i] = best.j; total = sum();
+  }
+  const cheapest = C.reduce((t, c, i) => t + (c.length ? Math.min(...c.map(x => x.p.price)) * rows[i].n : 0), 0);
+  return { C, idx, total, cheapest };
+}
+let SHOP_SHOWN = [];      // 表格每一列實際顯示的商品（套用尺寸用）
+
 function renderShop(A = analyze()) {
   const box = $('#shopTable'); if (!box) return;
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
   $('#shopStyle').textContent = `先找尺寸和你排的差不多的，再挑符合「${st.zh}」的（${ss.tip}）。換上面的風格，推薦也會跟著換。`;
   const rows = shopRows();
   if (!rows.length) { box.innerHTML = '<tbody><tr><td class="empty">房間還是空的，放進家具後這裡會列出要買的東西。</td></tr></tbody>'; $('#shopTotal').textContent = ''; return; }
-  let total = 0, priced = 0;
+  const budget = +($('#budget')?.value || 0);
+  const plan = budgetPicks(rows, budget);
+  const total = plan.total;
+  let priced = 0;
+  SHOP_SHOWN = [];
   box.innerHTML = `<thead><tr><th>家具</th><th>數量</th><th>你排的尺寸（寬×深×高）</th><th>推薦的實際商品（IKEA）</th><th>買的時候注意</th><th>其他地方找</th></tr></thead><tbody>` +
     rows.map(({ f, n, ids }, ri) => {
       const kind = furnKind(f), issue = ids.map(id => A.issues[id]?.[0]).find(Boolean);
       const size = `${f.w}×${f.d}×${f.h} cm${zOf(f) ? `，裝在離地 ${zOf(f)} cm` : ''}`;
       const q = `${ss.kw} ${f.name} ${f.w}x${f.d}`;
-      const picks = matchProducts(f);
-      if (picks[0]) { total += picks[0].p.price * n; priced++; }
+      // 顯示：照預算選的那件＋另一個選擇（預算換掉的話，另一個就是原本最推薦的）
+      const cands = plan.C[ri], k = plan.idx[ri];
+      const picks = cands.length ? [cands[k], k > 0 ? cands[0] : cands[1]].filter(Boolean) : [];
+      const labels = [k > 0 ? '<span class="budget-tag">預算內選這個</span>' : '', k > 0 ? '<span class="dim">預算夠的話：</span>' : ''];
+      SHOP_SHOWN[ri] = picks;
+      if (picks[0]) priced++;
       const noStyle = picks.length && !picks.some(x => x.styleOk && (x.fits || x.near))
         ? `<span class="dim">沒有符合「${esc(st.zh)}」又尺寸合適的商品，以下依尺寸推薦</span>` : '';
       const prod = noStyle + (picks.length ? picks.map(({ p, pw, pd, bigger, styleOk }, pi) => `
-        <div class="prod">
+        <div class="prod">${labels[pi] || ''}
           <a href="${p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(p.series)}</b> ${esc(p.desc)}</a>
           <span class="prod-meta">${money(p.price)}・${pw}×${pd}×${p.h} cm${styleOk ? '・<em>適合這個風格</em>' : ''}${bigger > 5 ? `・<span class="bad">比你排的大 ${Math.round(bigger)} cm</span>` : ''}</span>
           <button class="ghost-btn tiny" data-apply="${ri}" data-pick="${pi}" title="把房間裡這件家具改成這個商品的真實尺寸">套用尺寸</button>
@@ -115,18 +156,32 @@ function renderShop(A = analyze()) {
         <td class="links">${shopLinks(q).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`).join('')}</td>
       </tr>`;
     }).join('') + '</tbody>';
-  // 小資：預算、最省的組合
-  let cheap = 0;
-  rows.forEach(({ f, n }) => { const ps = matchProducts(f); if (ps.length) cheap += Math.min(...ps.map(x => x.p.price)) * n; });
-  const budget = +($('#budget')?.value || 0);
+  // 小資：預算
+  const cheap = plan.cheapest;
+  const swapped = plan.idx.filter(k => k > 0).length;
+  // 全部挑最便宜還是超過：指出最貴的那件
+  const priciest = rows.map((r, i) => ({ r, c: plan.C[i][plan.idx[i]] })).filter(x => x.c).sort((a, b) => b.c.p.price * b.r.n - a.c.p.price * a.r.n)[0];
+  // 還是超過：先不買「不是必需」的（地毯、沙發、床頭櫃…），從貴的開始拿掉，看拿掉哪些就夠
+  function dropHint() {
+    const ESSENTIAL = new Set(['bed', 'wardrobe', 'desk', 'chair']);
+    const opt = rows.map((r, i) => ({ name: r.f.name, cost: (plan.C[i][plan.idx[i]]?.p.price || 0) * r.n, kind: furnKind(r.f) }))
+      .filter(x => x.cost && !ESSENTIAL.has(x.kind)).sort((a, b) => b.cost - a.cost);
+    let t = total; const drop = [];
+    for (const x of opt) { if (t <= budget) break; drop.push(x.name); t -= x.cost; }
+    if (drop.length && t <= budget) return `；先不買 ${drop.map(esc).join('、')}（之後再補），就是 ${money(t)}，在預算內`;
+    const p = priciest;
+    return (drop.length ? `；不是必需的都先不買也還要 ${money(t)}` : '')
+      + (p ? `；最貴的是${esc(p.r.f.name)}（${money(p.c.p.price * p.r.n)}），可以考慮換小一點或買二手` : '');
+  }
   const owned = S.furn.filter(f => f.owned).map(f => f.name);
   const budgetLine = !priced ? '' : budget
-    ? (total <= budget ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - total)}</span>`
-      : `<br><span class="bad">超過預算 ${money(total - budget)}</span>${cheap < total ? `；每樣都挑便宜的那個，總共 ${money(cheap)}${cheap <= budget ? '，就在預算內了' : ''}` : ''}`)
-    : (cheap < total ? `<br>每樣都挑便宜的那個，總共 ${money(cheap)}` : '');
+    ? (total <= budget
+      ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - total)}</span>${swapped ? `（有 ${swapped} 件換成便宜的款式，標「預算內選這個」）` : ''}`
+      : `<br><span class="bad">就算都挑便宜的，還是超過預算 ${money(total - budget)}</span>` + dropHint())
+    : (cheap < total ? `<br>填上預算，會幫你換成預算內的款式（每樣都挑最便宜的話是 ${money(cheap)}）` : '');
   const ownedLine = owned.length ? `<br><span class="dim">房東附的（不用買）：${owned.map(esc).join('、')}</span>` : '';
   $('#shopTotal').innerHTML = priced
-    ? `預估總價（每件選第一個推薦）：<b>${money(total)}</b>${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
+    ? `${budget ? '照預算挑的總價' : '預估總價（每件選最推薦的）'}：<b>${money(total)}</b>${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
       + budgetLine + ownedLine
       + (typeof CATALOG !== 'undefined' ? `<br><span class="dim">商品資料抓自 ${esc(CATALOG.source)}（${esc(CATALOG.fetched)}），價格和尺寸會變動，以官網為準。「適合這個風格」是依商品顏色和材質推估的。</span>` : '')
     : '';
@@ -135,7 +190,7 @@ function renderShop(A = analyze()) {
 /* 套用商品尺寸：把同一列的家具都改成那件商品的寬、深、高 */
 function applyProductSize(rowIdx, pickIdx) {
   const row = shopRows()[rowIdx]; if (!row) return;
-  const pick = matchProducts(row.f)[pickIdx]; if (!pick) return;
+  const pick = SHOP_SHOWN[rowIdx]?.[pickIdx]; if (!pick) return;
   row.ids.forEach(id => {
     const f = S.furn.find(o => o.id === id); if (!f) return;
     f.w = pick.pw; f.d = pick.pd; f.h = furnKind(f) === 'rug' ? f.h : pick.p.h;
@@ -152,8 +207,8 @@ function shopText() {
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
   const { W, L, H } = S.room;
   return [`房間改造購物清單（${st.zh}）`, `房間：寬 ${W} × 長 ${L} cm，天花板 ${H} cm`, `風格建議：${ss.tip}`, '',
-    ...shopRows().map(({ f, n }) => {
-      const p = matchProducts(f, 1)[0]?.p;
+    ...shopRows().map(({ f, n }, i) => {
+      const p = SHOP_SHOWN[i]?.[0]?.p;
       return `□ ${f.name} ×${n}：${f.w}×${f.d}×${f.h} cm${zOf(f) ? `（離地 ${zOf(f)} cm）` : ''}${p ? `\n   推薦：IKEA ${p.series} ${p.desc} ${money(p.price)} ${p.url}` : ''}`;
     })].join('\n');
 }

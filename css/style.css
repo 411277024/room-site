@@ -713,3 +713,6 @@ body.modal-open { overflow: hidden; }
 .ai-controls .step-title { counter-increment: step; }
 .ai-controls .step-title > span:first-child::before { content: counter(step); }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+.budget-tag { display: inline-block; width: fit-content; font-size: 11px; color: #fff; background: #4f7a5a; padding: 1px 6px; margin-bottom: 4px; }
+.prod .budget-tag { align-self: flex-start; width: auto; }
