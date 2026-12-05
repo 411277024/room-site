@@ -26,7 +26,7 @@ PLAN = [
     ('curtain', 'window-solutions/curtains-and-window-panels', 12, 3, r'窗簾', r'兒童'),
     ('cushion', 'cushions-throws-and-chairpads/cushions', 12, 3, r'靠枕|抱枕|墊', r'兒童|戶外'),
     ('throw', 'cushions-throws-and-chairpads/throws', 10, 2, r'毯', r'兒童'),
-    ('footstool', 'armchairs-footstool-and-sofa-tables/footstools', 12, 3, r'坐墊|椅凳|腳凳|蒲團|豆袋', r'兒童'),
+    ('footstool', 'armchairs-footstool-and-sofa-tables/footstools', 12, 3, r'坐墊|椅凳|腳凳|蒲團|豆袋', r'兒童|椅凳墊|椅凳套|套$'),
 ]
 
 
@@ -39,6 +39,8 @@ def parse(page):
     t = re.search(r'<title>(.*?)</title>', page, re.S)
     title = html.unescape(t.group(1)).replace('| IKEA 線上購物', '').strip() if t else ''
     m = re.search(r'class="itemNormalPrice[^"]*"[^>]*>\s*<span data-price="(\d+)"', page)
+    if not m:                                    # 有些商品頁的價格標記不一樣
+        m = re.search(r'data-price="(\d+)"', page)
     price = int(m.group(1)) if m else None
     dims = {}
     i = page.find('產品尺寸')
@@ -60,6 +62,11 @@ def pick(dims, *names):
     return None
 
 
+# 指定要抓的商品（分類頁前幾件抓不到的，例如落地的 MULIG 吊衣桿）
+EXTRA = [
+    ('rack', 'https://www.ikea.com.tw/zh/products/chests-and-other-furniture/complementary-bedroom-furniture/mulig-art-80179433'),
+    ('rack', 'https://www.ikea.com.tw/zh/products/chests-and-other-furniture/complementary-bedroom-furniture/mulig-art-90512968'),
+]
 ONLY = set(sys.argv[3].split(',')) if len(sys.argv) > 3 else None   # 只抓某幾類（補抓用）
 items, seen = [], set()
 for kind, path, n, keep, want, avoid in [x for x in PLAN if not ONLY or x[0] in ONLY]:
@@ -79,6 +86,17 @@ for kind, path, n, keep, want, avoid in [x for x in PLAN if not ONLY or x[0] in 
         seen.add(g['url'])
         items.append(g)
     print(kind, path, '→', [(g['series'], g['price']) for g in got[:keep]], file=sys.stderr)
+
+for kind, u in EXTRA:
+    if ONLY and kind not in ONLY:
+        continue
+    title, price, dims = parse(fetch(u))
+    time.sleep(1.2)
+    if price and title and u not in seen:
+        series, _, desc = title.partition(' ')
+        items.append({'kind': kind, 'series': series, 'desc': desc.strip(), 'price': price, 'url': u,
+                      'w': pick(dims, '寬', '長'), 'd': pick(dims, '深'), 'h': pick(dims, '高')})
+        print(kind, 'extra →', series, desc, price, file=sys.stderr)
 
 json.dump({'source': 'IKEA 台灣官網商品頁', 'fetched': str(date.today()), 'items': items}, open(OUT, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
 print(len(items), 'items')

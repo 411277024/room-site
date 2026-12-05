@@ -17,16 +17,17 @@ function mattressFor(f) {
 const seatAlt = () => budCheapest('footstool') || budCheapest('cushion');
 // 每種家具的省錢做法：{ name, items: [[商品, 數量]], tip }
 const SAVE = {
-  bed: f => { const m = mattressFor(f); return m && { name: '只買床墊，直接放地上', items: [[m, 1]], tip: '床架之後有預算再買。台灣潮濕，床墊下鋪防潮墊或棧板，每週立起來通風一次' }; },
-  wardrobe: () => { const r = budCheapest('rack'), b = budCheapest('box'); return r && { name: '開放式吊衣架＋收納箱', items: [[r, 1], ...(b ? [[b, 2]] : [])], tip: '掛的掛、摺的放箱子；衣架前掛一片布簾，看起來就整齊' }; },
+  // 床架的價格不含床墊（床墊兩種做法都要買），省的是整個床架
+  bed: f => { const m = mattressFor(f); return { name: '不買床架，床墊直接放地上', items: [], tip: `床墊本來就要另外買（例如 ${m ? `IKEA ${m.series} ${money(m.price)}` : '泡棉床墊'}）；床架之後有預算再買。台灣潮濕，床墊下鋪防潮墊或棧板，每週立起來通風一次` }; },
+  wardrobe: () => { const r = budCheapest('rack'), b = budCheapest('box', p => p.w >= 40); return r && { name: '落地吊衣架＋收納箱', items: [[r, 1], ...(b ? [[b, 2]] : [])], tip: '不用釘牆，掛的掛、摺的放箱子；衣架前掛一片布簾，看起來就整齊' }; },  // 摺的衣服：可以塞床下的扁箱
   chair: () => { const s = budCheapest('stool'); return s && { name: '先用凳子', items: [[s, 1]], tip: '偶爾坐一下夠用；每天長時間用電腦的話，椅子還是值得買' }; },
   nightstand: () => { const s = budCheapest('stool'); return s && { name: '凳子當床頭櫃', items: [[s, 1]], tip: '放手機、水杯剛好，要坐的時候還能拿來坐' }; },
-  bookshelf: () => { const b = budCheapest('box'); return b && { name: '收納箱疊放', items: [[b, 3]], tip: '書和雜物分箱放，箱子可以疊、也能塞床下' }; },
+  bookshelf: () => { const b = budCheapest('box', p => p.h >= 25); return b && { name: '收納箱疊放', items: [[b, 3]], tip: '書和雜物分箱放，箱子可以疊、也能塞床下' }; },  // 放書要夠高的箱子
   cabinet: () => SAVE.bookshelf(),
-  drawer: () => { const b = budCheapest('box'); return b && { name: '收納箱', items: [[b, 2]], tip: '抽屜櫃的東西改放收納箱，放書桌下或床下' }; },
-  sofa: () => { const s = seatAlt(), c = budCheapest('cushion'); return s && { name: '地上坐墊＋靠枕', items: [[s, 2], ...(c ? [[c, 2]] : [])], tip: '鋪在地毯上，靠著床或牆就是休息角落' }; },
-  armchair: () => { const s = seatAlt(), c = budCheapest('cushion'); return s && { name: '地上坐墊＋靠枕', items: [[s, 1], ...(c ? [[c, 1]] : [])], tip: '靠著床或牆坐，比單人沙發省很多空間' }; },
-  tvstand: () => { const b = budCheapest('box'); return b && { name: '收納箱當電視矮櫃', items: [[b, 2]], tip: '兩個箱子並排，上面放電視；或電視先放書桌上' }; },
+  drawer: () => { const b = budCheapest('box', p => p.h >= 25); return b && { name: '收納箱', items: [[b, 2]], tip: '抽屜櫃的東西改放收納箱，放書桌下或床下' }; },
+  sofa: () => { const s = seatAlt(), c = budCheapest('cushion'); return s && { name: '儲物椅凳＋靠枕', items: [[s, 2], ...(c ? [[c, 2]] : [])], tip: '椅凳裡面還能收東西；靠著床或牆坐，地上再鋪條毯子就是休息角落' }; },
+  armchair: () => { const s = seatAlt(), c = budCheapest('cushion'); return s && { name: '儲物椅凳＋靠枕', items: [[s, 1], ...(c ? [[c, 1]] : [])], tip: '靠著床或牆坐，比單人沙發省很多空間，椅凳裡還能收東西' }; },
+  tvstand: () => { const b = budCheapest('box', p => p.h >= 25); return b && { name: '收納箱當電視矮櫃', items: [[b, 2]], tip: '兩個箱子並排，上面放電視；或電視先放書桌上' }; },
   coffee: () => { const s = budCheapest('stool'); return s && { name: '凳子當小桌', items: [[s, 1]], tip: '放杯子、零食剛好' }; },
   sidetable: () => SAVE.coffee(),
   rug: () => ({ name: '先不買地毯', items: [], tip: '之後有預算再補；地板太醜的話，先鋪一條毯子' }),
@@ -55,7 +56,7 @@ function savingPlan(rows, plan, budget) {
 }
 
 // 軟裝：每種挑最便宜的一件
-const SOFT = [['curtain', '窗簾'], ['cushion', '抱枕'], ['throw', '毯子'], ['lights', '燈串']];
+const SOFT = [['curtain', '窗簾'], ['cushion', '抱枕套（用家裡的枕頭當枕心）'], ['throw', '毯子（蓋床或鋪地上）'], ['lights', '燈串（電池式，不用插座、不用釘）']];
 function softPicks() { return SOFT.map(([k, zh]) => ({ zh, p: budCheapest(k) })).filter(x => x.p); }
 
 const prodLink = p => `<a href="${p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(p.series)}</b> ${esc(p.desc)}</a>`;
@@ -79,6 +80,7 @@ function renderSaving(rows, plan, budget) {
     <ol>${sp.swaps.map(s => `<li><b>${esc(s.r.f.name)}${s.r.n > 1 ? ` ×${s.r.n}` : ''} → ${s.alt.name}</b>（${money(s.was)} → ${money(s.cost)}，省 ${money(s.was - s.cost)}）
       ${s.alt.items.length ? `<br>${s.alt.items.map(([p, k]) => `${prodLink(p)} ${money(p.price)}${k > 1 ? ` ×${k}` : ''}`).join('<br>')}` : ''}
       <br><span class="dim">${s.alt.tip}</span></li>`).join('')}</ol>
+    ${rows.some(r => furnKind(r.f) === 'bed') ? `<p class="dim">提醒：IKEA 床架的價格不含床墊，床墊另外算（${(() => { const m = rows.filter(r => furnKind(r.f) === 'bed').map(r => mattressFor(r.f)).find(Boolean); return m ? `例如 ${m.series} ${money(m.price)}` : '泡棉床墊幾千元'; })()}）。</p>` : ''}
     ${kept.length ? `<p>照原本的買：${kept.map(esc).join('、')}（用上面表格裡標「預算內選這個」的款式）。</p>` : ''}
     ${ok ? '' : `<p class="bad">全部用最省的做法還是不夠。建議先買必需的（睡的、放衣服的），其他之後再補；或到二手社團、蝦皮二手找，家具常常 3–5 折。</p>`}
     <p class="dim">剩下的預算夠的話，再加下面的軟裝。</p>
