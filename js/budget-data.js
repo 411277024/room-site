@@ -1,6 +1,6 @@
 /* 自動產生，不要手動修改。
    小資省錢方案用的便宜替代品和軟裝（吊衣架、床墊、凳子、收納箱、燈、窗簾、抱枕、毯子…）。
-   資料來源：IKEA 台灣官網商品頁，抓取日期 2026-12-05，共 27 件；價格會變動，以官網為準。 */
+   資料來源：IKEA 台灣官網商品頁，抓取日期 2026-12-05，共 28 件；價格會變動，以官網為準。 */
 const BUDGET = {
  "source": "IKEA 台灣官網商品頁",
  "fetched": "2026-12-05",
@@ -274,6 +274,16 @@ const BUDGET = {
    "w": null,
    "d": null,
    "h": 33
+  },
+  {
+   "kind": "rod",
+   "series": "MULIG",
+   "desc": "- 掛衣桿, 白色, 60-90 公分",
+   "price": 229,
+   "url": "https://www.ikea.com.tw/zh/products/chests-and-other-furniture/complementary-bedroom-furniture/mulig-art-10179436",
+   "w": 60,
+   "d": 26,
+   "h": 16
   }
  ]
 };

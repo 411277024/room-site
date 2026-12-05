@@ -109,5 +109,5 @@ function bindRooms() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#roomPicker').hidden && S.roomType) closeRoomPicker(); });
   // 房間尺寸改了，標題上的尺寸也要跟著變
   ['#roomW', '#roomL'].forEach(s => $(s).addEventListener('change', updateRoomBadge));
-  $('#noDrill').onchange = e => { S.noDrill = e.target.checked; refresh(); };
+  $('#noDrill').onchange = e => { S.noDrill = e.target.checked; refresh(); if (typeof renderShop === 'function') renderShop(); };
 }

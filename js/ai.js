@@ -288,7 +288,7 @@ function renderDecor() {
   }).join('');
   const chosen = hits.filter(d => DECOR_SEL[d.id]);
   const summary = chosen.length
-    ? `<p class="decor-sum"><b>會改變的地方：</b>${chosen.map(d => `${d.zh} → <b>${DECOR_SEL[d.id].zh}</b>${d.to3D && modeId === 'plan' ? '（3D 已換）' : ''}`).join('、')}。生成時會明確告訴 AI 這幾項，其他照你選的風格。</p>`
+    ? `<p class="decor-sum"><b>會改變的地方：</b>${chosen.map(d => `${d.zh} → <b>${DECOR_SEL[d.id].zh}</b>${d.to3D && modeId === 'plan' ? '（3D 已換）' : ''}`).join('、')}。生成時會明確告訴 AI 這幾項，其他照你選的風格。${typeof decorPlan === 'function' && decorPlan().length ? `<br>花費約 <b>${money(decorPlan().reduce((t, x) => t + x.cost, 0))}</b> 起（做法和商品看下面的購物清單，會算進預算）` : ''}</p>`
     : hits.length ? '<p class="decor-sum dim">選好之後，這裡會列出具體改了什麼。</p>' : '';
   box.innerHTML = (hits.length ? '<p class="pu-title">我看懂的要求</p>' + rows : '')
     + summary
@@ -535,6 +535,7 @@ function bindAI() {
     DECOR_SEL[d.id] = DECOR_SEL[d.id]?.zh === o[0] ? undefined : { zh: o[0], hex: d.to3D ? o[1] : null, en: o[2] };
     if (!DECOR_SEL[d.id]) delete DECOR_SEL[d.id];
     renderDecor();
+    if (typeof renderShop === 'function') renderShop();   // 改造的花費算進預算
     if (modeId === 'plan' && d.to3D) updateModeUI();    // 重拍 3D
   });
   $('#modes').addEventListener('click', () => setTimeout(checkExtra));
