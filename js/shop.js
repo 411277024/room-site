@@ -53,7 +53,13 @@ function shopRows() {
 // 商品資料檢查：有些「配件」被歸在家具類別（例如 12 cm 高的書桌延伸櫃、5 cm 的椅墊），太矮的不是真的家具，拿掉
 if (typeof CATALOG !== 'undefined') {
   const MIN_H = { bed: 20, wardrobe: 120, desk: 60, chair: 40, armchair: 50, sofa: 50, bookshelf: 60, nightstand: 30, tvstand: 30, cabinet: 40, table: 60, coffee: 25 };
-  CATALOG.items = CATALOG.items.filter(p => !(p.h < (MIN_H[p.kind] || 0)));
+  // 正常的高度範圍：書桌 70–80 cm（太高的是壁掛外拉桌連上方層架、太矮的是和室桌）、椅子 75–100 cm（43 cm 的是「椅座」零件）
+  const RANGE_H = { desk: [70, 80], chair: [75, 100] };
+  // 名稱看得出是零件或兒童用的：椅座、框架、兒童
+  const PART = /椅座|框架|兒童|延伸櫃/;
+  CATALOG.items = CATALOG.items.filter(p => !(p.h < (MIN_H[p.kind] || 0))
+    && !(RANGE_H[p.kind] && (p.h < RANGE_H[p.kind][0] || p.h > RANGE_H[p.kind][1]))
+    && !PART.test(p.series + p.desc));
 }
 const CATALOG_KIND = { bed: ['bed'], wardrobe: ['wardrobe'], sofa: ['sofa'], bookshelf: ['bookshelf'], desk: ['desk'], vanity: ['desk'],
   chair: ['chair'], armchair: ['armchair'], sidetable: ['coffee'], drawer: ['nightstand', 'cabinet'], nightstand: ['nightstand'], coffee: ['coffee'], tvstand: ['tvstand'], rug: ['rug'],

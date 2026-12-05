@@ -435,7 +435,9 @@ function pickFurniture(roomType, keepExisting) {
   const pkg = PACKAGES[roomType] || PACKAGES.yafang;
   const kept = S.furn.filter(f => keepExisting || f.fixed || f.owned).map(f => ({ ...f }));   // 房間結構、房東附的一定保留
   const keptKinds = kept.map(furnKind);
-  const footprint = list => list.filter(blocksWalk).reduce((s, f) => s + f.w * f.d, 0);
+  // 椅子會推進書桌下面，不算佔地
+  const footprint = list => list.filter(f => blocksWalk(f) && (f._pk || furnKind(f)) !== 'chair').reduce((s, f) => s + f.w * f.d, 0);
+  let mustSkipped = false;      // 必需的放不下了，就不要再加可有可無的（不會有床頭櫃、地毯卻沒椅子）
   const double = area >= 120000 && Math.min(W, L) >= 300 && roomType !== 'yafang';   // 雅房放單人床
   const items = [...kept], skipped = [];
   let id = Math.max(nextId, ...S.furn.map(f => f.id + 1));
@@ -445,12 +447,13 @@ function pickFurniture(roomType, keepExisting) {
       const have = items.filter(f => (f._pk || furnKind(f)) === kind).length;
       const wantCount = pkg.filter(([kk]) => kk === kind).reduce((s, [, nn]) => s + nn, 0);
       if (have >= wantCount) break;
+      if (!must && mustSkipped) { skipped.push(ZH_NAME[kind]); break; }
       const p = pickProduct(kind, { double, dining: roomType === 'dining' });
       const [w, d, h] = p ? [p.w, p.d, p.h] : FALLBACK[kind];
       const name = kind === 'bed' ? (w >= 140 ? '雙人床' : '單人床') : ZH_NAME[kind];
       const z = kind === 'wallshelf' ? Math.min(150, H - h - 10) : 0;
       const f = { id: id++, name, w, d, h, z, x: 0, y: 0, rot: 0, _pk: kind, ...(p ? { pid: p.url } : {}) };
-      if (footprint([...items, f]) > area * 0.45) { skipped.push(name); if (must) continue; else break; }
+      if (footprint([...items, f]) > area * 0.45) { skipped.push(name); if (must) { mustSkipped = true; continue; } else break; }
       items.push(f);
     }
   }
