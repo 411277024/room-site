@@ -88,7 +88,8 @@ function matchProducts(f, limit = 2) {
   }).sort((a, b) =>
     (b.chosen - a.chosen) ||                                   // 1. 挑家具時選的那件
     ((b.styleOk && b.fits) - (a.styleOk && a.fits)) ||         // 2. 風格對、尺寸放得下
-    ((b.styleOk && b.near) - (a.styleOk && a.near)) ||         // 3. 風格對、尺寸相近
+    // 3. 風格對、尺寸相近但不比你排的大（大了會放不下，寧可換不同風格、尺寸放得下的）
+    ((b.styleOk && b.near && b.bigger <= 5) - (a.styleOk && a.near && a.bigger <= 5)) ||
     (b.fits - a.fits) ||                                       // 4. 尺寸放得下
     (b.near - a.near) ||                                       // 5. 尺寸相近
     (a.score - b.score)                                        // 6. 尺寸最接近
@@ -100,7 +101,8 @@ const money = n => 'NT$' + n.toLocaleString('zh-TW');
    每件先用最推薦的（尺寸合、風格對）；超過預算就一次換一件：
    挑「省最多錢、又最不傷尺寸和風格」的那件換成便宜一點的，直到預算內或沒得換 */
 function budgetPicks(rows, budget) {
-  const C = rows.map(({ f }) => matchProducts(f, 99).filter((x, i) => i === 0 || x.fits || x.near));
+  // 換便宜的只考慮放得下的（不比你排的大超過 5 cm），不然便宜了卻放不進房間
+  const C = rows.map(({ f }) => matchProducts(f, 99).filter((x, i) => i === 0 || ((x.fits || x.near) && x.bigger <= 5)));
   const idx = C.map(() => 0);
   const price = (i, j = idx[i]) => (C[i][j]?.p.price || 0) * rows[i].n;
   const sum = () => C.reduce((t, _, i) => t + price(i), 0);
@@ -122,7 +124,8 @@ function budgetPicks(rows, budget) {
   const cheapest = C.reduce((t, c, i) => t + (c.length ? Math.min(...c.map(x => x.p.price)) * rows[i].n : 0), 0);
   return { C, idx, total, cheapest };
 }
-let SHOP_SHOWN = [];      // 表格每一列實際顯示的商品（套用尺寸用）
+let SHOP_SHOWN = [];
+let SHOP_LAST = null;     // 最近一次算的結果（改預算後的提示用）      // 表格每一列實際顯示的商品（套用尺寸用）
 
 function renderShop(A = analyze()) {
   const box = $('#shopTable'); if (!box) return;
@@ -140,6 +143,7 @@ function renderShop(A = analyze()) {
   }
   const plan = budgetPicks(rows, budget ? Math.max(0, budget - extra) : 0);
   const total = plan.total, all = total + extra;
+  SHOP_LAST = { rows: rows.length, all, swapped: plan.idx.filter(k => k > 0).length };
   let priced = 0;
   SHOP_SHOWN = [];
   box.innerHTML = `<thead><tr><th>家具</th><th>數量</th><th>你排的尺寸（寬×深×高）</th><th>推薦的實際商品（IKEA）</th><th>買的時候注意</th><th>想更便宜：其他地方找</th></tr></thead><tbody>` +
@@ -160,7 +164,7 @@ function renderShop(A = analyze()) {
         <div class="prod">${labels[pi] || ''}
           <a href="${p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(p.series)}</b> ${esc(p.desc)}</a>
           <span class="prod-meta">${money(p.price)}・${pw}×${pd}×${p.h} cm${styleOk ? '・<em>適合這個風格</em>' : ''}${bigger > 5 ? `・<span class="bad">比你排的大 ${Math.round(bigger)} cm</span>` : ''}</span>
-          <button class="ghost-btn tiny" data-apply="${ri}" data-pick="${pi}" title="把房間裡這件家具改成這個商品的真實尺寸">套用尺寸</button>
+          <button class="ghost-btn tiny" data-apply="${ri}" data-pick="${pi}" title="把房間裡這件家具改成這個商品的真實尺寸，3D 會跟著變，看放不放得下">照這件改尺寸</button>
         </div>`).join('') : '<span class="dim">沒有對應的商品資料</span>');
       return `<tr>
         <td><b>${esc(f.name)}</b>${issue ? `<br><span class="bad">還沒解決：${esc(issue)}</span>` : ''}</td>
@@ -229,7 +233,19 @@ function shopText() {
 }
 
 function bindShop() {
-  $('#budget').addEventListener('input', () => renderShop());
+  // 改完預算告訴使用者換了什麼（停止輸入 0.6 秒後才講，不要每打一個數字就跳）
+  let bt = 0;
+  $('#budget').addEventListener('input', () => {
+    renderShop(); clearTimeout(bt);
+    bt = setTimeout(() => {
+      const b = +$('#budget').value || 0, r = SHOP_LAST; if (!r || !r.rows) return;
+      document.querySelectorAll('#toasts .budget-msg').forEach(t => t.remove());      // 只留最新的一則
+      if (!b) { toast('沒填預算：每件都列最推薦的款式', 'budget-msg'); return; }
+      toast(r.all <= b
+        ? (r.swapped ? `有 ${r.swapped} 件換成便宜款（看綠色「預算內選這個」），總共 ${money(r.all)}，在預算內` : `不用換，最推薦的款式總共 ${money(r.all)}，在預算內`)
+        : `尺寸合適的款式裡，能換便宜的 ${r.swapped} 件都換了（綠色標籤），還是 ${money(r.all)}，超過 ${money(r.all - b)}；表格下面有建議先不買哪幾樣`, r.all <= b ? 'budget-msg' : 'bad budget-msg');
+    }, 600);
+  });
   $('#shopTable').addEventListener('click', e => { const b = e.target.closest('[data-apply]'); if (b) applyProductSize(+b.dataset.apply, +b.dataset.pick); });
   $('#copyShop').onclick = async () => {
     try { await navigator.clipboard.writeText(shopText()); toast('已複製購物清單，可以貼到記事本或 LINE'); }

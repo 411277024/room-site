@@ -746,3 +746,6 @@ body.modal-open { overflow: hidden; }
 .save-plan li { margin-bottom: 8px; }
 .save-box a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .kit-wrap a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 3px; }
+/* 購物清單：功能說明 */
+.shop-how { margin: 4px 0 14px; padding: 10px 14px 10px 28px; background: var(--paper-2, #f4f1ea); font-size: 13px; line-height: 1.7; color: var(--ink-soft); }
+.shop-how b { color: var(--ink); }
