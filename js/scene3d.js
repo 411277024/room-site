@@ -37,7 +37,7 @@ function init() {
   renderer.domElement.style.touchAction = 'none';
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#F4F5F1');
+  scene.background = new THREE.Color('#F3EFE8');
   const camera = new THREE.PerspectiveCamera(38, 4 / 3, 5, 20000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -66,7 +66,7 @@ function init() {
     screen: new THREE.MeshStandardMaterial({ color: '#1C2730', roughness: 0.15, metalness: 0.3, emissive: '#0B1216' }),
     metal: std('#8E9396', 0.35, 0.6), mirror: std('#DDE8EE', 0.05, 0.9),
     plant: std('#6E9A62', 0.9), plantDark: std('#55804B', 0.9), pot: std('#D8CFC2', 0.9), shade: std('#F6EBD6', 1),
-    wall: std('#F2EFEA', 0.95), wallEdge: std('#1F3A2E', 0.8), stub: std('#D5DBD2', 0.95), doorWood: std('#B58C5A', 0.7),
+    wall: std('#F2EFEA', 0.95), wallEdge: std('#1c1b19', 0.8), stub: std('#D5DBD2', 0.95), doorWood: std('#B58C5A', 0.7),
     glass: new THREE.MeshStandardMaterial({ color: '#BFD8E2', transparent: true, opacity: 0.35, roughness: 0.05 }),
     frame: std('#55695E', 0.6), rugA: std('#C9BBA3', 1), rugB: std('#DCD1BE', 1),
   };
@@ -426,7 +426,7 @@ function init() {
       const shape = new THREE.Shape(); shape.moveTo(hinge[0], hinge[1]);
       for (let i = 0; i <= 16; i++) { const t = a0 + (sweep * i) / 16; shape.lineTo(hinge[0] + Math.cos(t) * d.width, hinge[1] + Math.sin(t) * d.width); }
       const geo = new THREE.ShapeGeometry(shape); geo.rotateX(Math.PI / 2);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#1F3A2E', transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#1c1b19', transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
       m.position.y = 0.3; m.userData.overlay = true;
       roomRoot.add(noPick(m));
     });
@@ -473,7 +473,7 @@ function init() {
 
   /* ---------- 家具：有變才重做模型，只移動就只改位置 ---------- */
   const groups = new Map();      // id → { sig, group, sel, bad, foot }
-  const SEL_COLOR = new THREE.Color('#1F3A2E'), BAD_COLOR = new THREE.Color('#A8344F');
+  const SEL_COLOR = new THREE.Color('#1c1b19'), BAD_COLOR = new THREE.Color('#A8344F');
 
   function buildFurniture(f, type, yaw) {
     const g = new THREE.Group();
@@ -688,8 +688,8 @@ function init() {
 
   /* ---------- 從家具清單拖進來 ---------- */
   const ghost = new THREE.Group();
-  const ghostBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#1F3A2E', transparent: true, opacity: 0.18, depthWrite: false }));
-  const ghostEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#1F3A2E' }));
+  const ghostBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#1c1b19', transparent: true, opacity: 0.18, depthWrite: false }));
+  const ghostEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#1c1b19' }));
   ghost.add(ghostBox, ghostEdge); ghost.visible = false; noPick(ghost);
   overlayRoot.add(ghost);
   function clearGhost() { if (ghost.visible) { ghost.visible = false; dirty = true; } }

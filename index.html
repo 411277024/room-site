@@ -6,7 +6,7 @@
   <title>房間改造助手</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -20,19 +20,19 @@
         <path d="M4 20h9a9 9 0 0 0-9-9" fill="none" stroke="currentColor" stroke-width="1.5"/>
         <rect x="17" y="7" width="8" height="12" fill="currentColor" opacity=".55"/>
       </svg>
-      <span>房間改造助手</span>
+      <span class="brand-word"><small>ROOM MAKEOVER STUDIO</small>房間改造助手</span>
     </button>
     <nav class="rail-nav" aria-label="主要頁面">
       <button data-view="home" class="is-active">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>首頁</button>
+        <i class="no">00</i>首頁</button>
       <button data-view="plan">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM3 14h7v7M14 3v8h7"/></svg>規劃擺放</button>
+        <i class="no">01</i>規劃擺放</button>
       <button data-view="ai">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 14 10M14 10l2-6 2 6 6 2-6 2-2 6-2-6-6-2z"/></svg>換風格</button>
+        <i class="no">02</i>換風格</button>
     </nav>
     <nav class="rail-nav rail-sub" aria-label="其他">
       <button data-view="log">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>數據紀錄</button>
+        <i class="no">03</i>數據紀錄</button>
     </nav>
     <p class="rail-foot">先確認放得下，<br>再決定要不要買。</p>
   </aside>
@@ -42,22 +42,24 @@
     <!-- ===== 首頁 ===== -->
     <section id="view-home" class="view is-active" aria-labelledby="h-home">
       <header class="home-head">
-        <h1 id="h-home">你的房間，想怎麼變？</h1>
+        <p class="kicker">Room Makeover Studio — Issue 01</p>
+        <h1 id="h-home">你的房間，<br>想怎麼變？</h1>
         <p>選一個最接近你現在情況的開始方式。兩個功能也能互相搭配使用。</p>
       </header>
 
       <div class="entries">
         <button class="entry" data-go="plan">
           <svg class="entry-art" viewBox="0 0 240 150" aria-hidden="true">
-            <rect x="20" y="12" width="200" height="126" fill="#F8F9F6" stroke="#1F3A2E" stroke-width="7"/>
+            <rect x="20" y="12" width="200" height="126" fill="#F8F9F6" stroke="#1c1b19" stroke-width="7"/>
             <rect x="96" y="8" width="70" height="8" fill="#8DB6C7"/>
             <rect x="26" y="18" width="70" height="94" fill="#CDA76C" stroke="#8F6D3A" stroke-width="2"/>
             <rect x="166" y="18" width="48" height="34" fill="#CDA76C" stroke="#8F6D3A" stroke-width="2"/>
             <rect x="160" y="18" width="54" height="16" fill="rgba(143,109,58,.25)" stroke="#8F6D3A" stroke-width="2" stroke-dasharray="5 3"/>
             <path d="M100 118h112v14H100zM110 60h96v52h-96z" fill="rgba(169,187,162,.6)"/>
-            <path d="M150 138v-26a26 26 0 0 1 26 26" fill="none" stroke="#1F3A2E" stroke-width="1.5" stroke-dasharray="3 3"/>
+            <path d="M150 138v-26a26 26 0 0 1 26 26" fill="none" stroke="#1c1b19" stroke-width="1.5" stroke-dasharray="3 3"/>
           </svg>
           <span class="entry-body">
+            <span class="entry-no">01</span>
             <span class="entry-kicker">還沒搬進去，或想重新擺放</span>
             <strong>規劃擺放</strong>
             <span class="entry-desc">輸入房間尺寸，在 3D 房間裡直接把家具拖進去、轉來轉去看。網站會檢查會不會擋門、擋窗，走道夠不夠寬，轉到喜歡的角度還能拍照生成風格圖。</span>
@@ -73,9 +75,10 @@
             <rect x="40" y="40" width="50" height="40" fill="#EDE6D8"/><rect x="140" y="40" width="50" height="40" fill="#BFD8E2"/>
             <rect x="34" y="96" width="70" height="26" fill="#B89C72"/><rect x="136" y="96" width="70" height="26" fill="#2F3337"/>
             <line x1="120" y1="14" x2="120" y2="136" stroke="#F8F9F6" stroke-width="3"/>
-            <circle cx="120" cy="75" r="12" fill="#F8F9F6"/><path d="M114 75h12M114 75l3-3M114 75l3 3M126 75l-3-3M126 75l-3 3" stroke="#1F3A2E" stroke-width="1.5" fill="none"/>
+            <circle cx="120" cy="75" r="12" fill="#F8F9F6"/><path d="M114 75h12M114 75l3-3M114 75l3 3M126 75l-3-3M126 75l-3 3" stroke="#1c1b19" stroke-width="1.5" fill="none"/>
           </svg>
           <span class="entry-body">
+            <span class="entry-no">02</span>
             <span class="entry-kicker">已經住進去，想換個樣子</span>
             <strong>換風格</strong>
             <span class="entry-desc">上傳一張房間照片，選一個風格，AI 幫你畫出改造後的樣子。可以只換風格，也可以連家具位置一起重新規劃。</span>
@@ -98,8 +101,10 @@
     <section id="view-plan" class="view" aria-labelledby="h-plan">
       <header class="view-head">
         <div>
+          <p class="kicker">01 — Plan</p>
           <h1 id="h-plan">規劃擺放</h1>
-          <p>輸入房間尺寸、放進家具，馬上知道會不會擋到門、走不走得過去。</p>
+          <p>放進家具，馬上知道會不會擋到門、走不走得過去。</p>
+          <div class="room-badge"><span id="roomBadgeText">還沒選房間類型</span><button class="link-btn" id="changeRoom">換房間類型</button></div>
         </div>
         <dl class="meters">
           <div><dt>可走動面積</dt><dd id="mWalk">–</dd></div>
@@ -163,9 +168,8 @@
           <details class="group arrange" open>
             <summary>🪄 不知道怎麼排？</summary>
             <h3 class="sub">不知道要放什麼</h3>
-            <p class="note">選房間類型，會依房間大小和目前風格，從 IKEA 真實商品挑一組放得下的家具，再一起排好。</p>
+            <p class="note">依你選的房間類型（<b id="pickRoomName">臥室</b>）、房間大小和目前風格，從 IKEA 真實商品挑一組放得下的家具，再一起排好。</p>
             <div class="pick-row">
-              <label class="inline-select">房間<select id="pickRoom"></select></label>
               <label class="check"><input type="checkbox" id="pickKeep" checked>保留房間裡現有的家具</label>
             </div>
             <button class="btn" id="pickArrange">幫我挑家具＋排好</button>
@@ -241,6 +245,7 @@
     <section id="view-ai" class="view" aria-labelledby="h-ai">
       <header class="view-head">
         <div>
+          <p class="kicker">02 — Style</p>
           <h1 id="h-ai">換風格</h1>
           <p>選擇改造方式和風格，AI 會畫出改造後的樣子。要挑家具、決定怎麼擺，請到「規劃擺放」。</p>
         </div>
@@ -366,6 +371,7 @@
     <section id="view-log" class="view" aria-labelledby="h-log">
       <header class="view-head">
         <div>
+          <p class="kicker">03 — Data</p>
           <h1 id="h-log">每次呼叫 AI 花了多少</h1>
           <p>每次產生圖片，都會記下傳了多少資料、等了多久。換不同模型和壓縮設定多試幾次，就能比較差別。</p>
         </div>
@@ -384,12 +390,33 @@
   </main>
 </div>
 
+<div class="modal" id="roomPicker" role="dialog" aria-modal="true" aria-labelledby="h-picker" hidden>
+  <div class="modal-card">
+    <button class="modal-x" id="pickerClose" aria-label="關閉">×</button>
+    <p class="kicker">Step 01 — Room</p>
+    <h2 id="h-picker">你要設計什麼房間？</h2>
+    <p class="modal-lead">先選房間類型，常用的家具會排在前面，「幫我挑家具」也會照這類房間來挑。</p>
+    <div class="room-cards" id="roomCards" role="radiogroup" aria-label="房間類型"></div>
+    <div class="picker-size">
+      <label class="field">寬（左右）<span class="unit-input"><input id="pickerW" type="number" min="100" max="2000" step="5"><em>cm</em></span></label>
+      <label class="field">長（上下）<span class="unit-input"><input id="pickerL" type="number" min="100" max="2000" step="5"><em>cm</em></span></label>
+      <label class="field">天花板高<span class="unit-input"><input id="pickerH" type="number" min="180" max="600" step="5"><em>cm</em></span></label>
+    </div>
+    <label class="check" id="pickerClearWrap"><input type="checkbox" id="pickerClear">清空房間裡現有的家具，重新開始</label>
+    <div class="modal-actions">
+      <button class="btn" id="pickerStart">開始設計 →</button>
+      <button class="link-btn" id="pickerSkip">先隨便看看（用臥室）</button>
+    </div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="js/util.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/rooms.js"></script>
 <script src="js/arrange.js"></script>
 <script src="js/catalog-data.js"></script>
 <script src="js/shop.js"></script>

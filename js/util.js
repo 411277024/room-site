@@ -10,10 +10,10 @@ const byteLen = s => new Blob([s]).size;
 
 // 和 CSS 變數一致的顏色（canvas 用）
 const C = {
-  paper: '#F8F9F6', ink: '#1F3A2E', inkSoft: '#55695E', line: '#C9D2C7',
+  paper: '#FBFAF7', ink: '#1c1b19', inkSoft: '#6B655C', line: '#DDD6CB',
   sage: '#A9BBA2', oak: '#CDA76C', oakDeep: '#8F6D3A', alert: '#A8344F', glass: '#8DB6C7',
 };
-const HAND_FONT = '"LXGW WenKai TC", "Kaiti TC", serif';
+const HAND_FONT = '"Noto Serif TC", "Songti TC", serif';      // 平面圖、3D 標籤用的字（和網站標題同一套襯線字）
 
 // 畫面下方的小通知
 function toast(msg, kind = '') {

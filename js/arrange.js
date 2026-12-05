@@ -475,7 +475,7 @@ async function runArrange() {
 }
 // 幫我挑家具＋排好：先依房間類型挑一組真實商品，再一起排
 async function runPickAndArrange() {
-  const type = $('#pickRoom').value, keep = $('#pickKeep').checked;
+  const type = S.roomType || 'bedroom', keep = $('#pickKeep').checked;
   const { items, skipped, added } = pickFurniture(type, keep);
   if (!added) { toast('房間裡已經有這類房間需要的家具了，直接按「只重排現有的」就好'); return; }
   const rt = ROOM_TYPES.find(t => t.id === type)?.zh || '';
@@ -730,6 +730,5 @@ function bindArrange() {
   $('#needResult').addEventListener('click', e => { if (e.target.closest('#needRearrange')) rearrangeWithPending(); });
   $('#autoArrange').onclick = runArrange;
   $('#pickArrange').onclick = runPickAndArrange;
-  $('#pickRoom').innerHTML = ROOM_TYPES.map(t => `<option value="${t.id}">${t.zh}</option>`).join('');
   $('#plans').addEventListener('click', e => { const b = e.target.closest('[data-plan]'); if (b) applyPlan(+b.dataset.plan); });
 }

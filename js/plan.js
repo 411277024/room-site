@@ -9,6 +9,7 @@ const S = {
   doors:   [{ wall: 'bottom', pos: 20,  width: 80,  dh: 210 }],        // dh：門高
   windows: [{ wall: 'top',    pos: 120, width: 120, sill: 90, wh: 120, door: false }], // sill：窗台離地高度，wh：窗戶高度，door：可以進出（通往陽台）
   furn: [],          // { id, name, w, d, h, z, x, y, rot }，z = 離地高度
+  roomType: null,    // 房間主題：bedroom、studio、living…（一進規劃擺放先選）
   selected: null,
   hover: null,
 };
@@ -25,7 +26,7 @@ const personR = () => walkCheck() ? Number($('#aisle').value) / 2 : 15;    // �
 const PRESETS = [
   ['單人床', 90, 188, 40, 0], ['雙人床', 150, 188, 40, 0], ['書桌', 120, 60, 75, 0], ['椅子', 45, 50, 90, 0],
   ['衣櫃', 100, 60, 200, 0], ['書櫃', 80, 30, 180, 0], ['床頭櫃', 40, 40, 50, 0], ['雙人沙發', 160, 85, 80, 0], ['單人沙發', 85, 85, 80, 0],
-  ['茶几', 90, 50, 45, 0], ['電視櫃', 150, 40, 50, 0], ['穿衣鏡', 40, 5, 160, 0], ['地毯', 140, 200, 1, 0],
+  ['茶几', 90, 50, 45, 0], ['電視櫃', 150, 40, 50, 0], ['餐桌', 120, 80, 75, 0], ['收納櫃', 90, 40, 90, 0], ['抽屜櫃', 40, 50, 60, 0], ['穿衣鏡', 40, 5, 160, 0], ['地毯', 140, 200, 1, 0],
   ['吊櫃', 80, 35, 70, 160], ['牆面層板', 80, 25, 4, 150], ['壁掛電視', 120, 8, 70, 100], ['冷氣', 80, 25, 30, 215],
 ];
 
@@ -346,7 +347,7 @@ function draw(A) {
   // 開門範圍
   S.doors.forEach(d => {
     const z = zoneOf(d);
-    ctx.fillStyle = 'rgba(31,58,46,.05)'; ctx.fillRect(X(z.x), Y(z.y), Lg(z.w), Lg(z.h));
+    ctx.fillStyle = 'rgba(28,27,25,.05)'; ctx.fillRect(X(z.x), Y(z.y), Lg(z.w), Lg(z.h));
   });
 
   // 可走動範圍
@@ -472,7 +473,7 @@ function drawProblems(A, X, Y, Lg) {
   bx = Math.min(Math.max(4, bx), cssW - bw - 4);
 
   ctx.save();
-  ctx.shadowColor = 'rgba(31,58,46,.25)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 3;
+  ctx.shadowColor = 'rgba(28,27,25,.25)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 3;
   ctx.fillStyle = C.paper;
   roundRect(bx, by, bw, bh, 6); ctx.fill();
   ctx.restore();
@@ -530,7 +531,7 @@ function drawBoard(A) {
 /* ---------- 復原 / 重做 ----------
    每次畫面更新（拖曳中除外）都比對一次狀態，有變就記一筆。 */
 const HIST = [], FUT = [];
-const snapState = () => JSON.stringify({ room: S.room, doors: S.doors, windows: S.windows, furn: S.furn });
+const snapState = () => JSON.stringify({ room: S.room, doors: S.doors, windows: S.windows, furn: S.furn, roomType: S.roomType });
 function commitHistory() {
   if (S.dragging) return;
   const st = snapState();
@@ -542,6 +543,7 @@ function commitHistory() {
 function restoreState(st) {
   const o = JSON.parse(st);
   Object.assign(S.room, o.room); S.doors = o.doors; S.windows = o.windows; S.furn = o.furn;
+  if (o.roomType && o.roomType !== S.roomType) { S.roomType = o.roomType; renderPresets(); updateRoomBadge?.(); }
   if (!S.furn.some(f => f.id === S.selected)) S.selected = null;
   nextId = Math.max(nextId, ...S.furn.map(f => f.id + 1));
   $('#roomW').value = S.room.W; $('#roomL').value = S.room.L; $('#roomH').value = S.room.H;
@@ -618,8 +620,13 @@ function renderOpenings() {
 function renderPresets() {
   // draggable：可以直接把家具拖進 3D 房間
   const chip = ([n, w, d, h, z], i) => `<button class="chip ${z ? 'hang' : ''}" data-i="${i}" draggable="true" title="點一下自動擺放，或直接拖進房間">${n}<small>${z ? `離地 ${z}` : `${w}×${d}`}</small></button>`;
-  $('#presets').innerHTML = PRESETS.map((p, i) => p[4] ? '' : chip(p, i)).join('');
-  $('#presetsHang').innerHTML = PRESETS.map((p, i) => p[4] ? chip(p, i) : '').join('');
+  const common = (typeof ROOM_INFO !== 'undefined' && S.roomType) ? ROOM_INFO[S.roomType].common : [];
+  const rank = p => { const k = common.indexOf(p[0]); return k < 0 ? 99 : k; };
+  const sorted = PRESETS.map((p, i) => [p, i]).sort((a, b) => rank(a[0]) - rank(b[0]));
+  const floor = sorted.filter(([p]) => !p[4]);
+  const nCommon = floor.filter(([p]) => rank(p) < 99).length;
+  $('#presets').innerHTML = floor.map(([p, i], k) => (k === nCommon && nCommon ? '<span class="chip-sep">其他家具</span>' : '') + chip(p, i)).join('');
+  $('#presetsHang').innerHTML = sorted.filter(([p]) => p[4]).map(([p, i]) => chip(p, i)).join('');
 }
 
 function tryAdd(name, w, d, h, z = 0) {
