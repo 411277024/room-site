@@ -32,11 +32,13 @@ function openRoomPicker() {
       <small>預設 ${ROOM_INFO[t.id].size.join(' × ')} cm（約 ${(ROOM_INFO[t.id].size[0] * ROOM_INFO[t.id].size[1] / 33058).toFixed(1)} 坪）</small>
     </button>`).join('');
   fillPickerSize(!S.roomType);
-  $('#pickerClearWrap').hidden = !S.furn.length;
+  const loose = S.furn.filter(f => !f.fixed && !f.owned);
+  $('#pickerClearWrap').hidden = !loose.length;
   $('#pickerClear').checked = false;
+  $('#pickerClearText').textContent = loose.length ? `清空房間裡其他的家具，重新開始（目前有：${[...new Set(loose.map(f => f.name))].join('、')}）` : '';
   $('#pickerNoDrill').checked = S.noDrill;
-  // 房東附的家具：第一次預設勾常見的；之後換類型時不預設（避免重複放）
-  $$('#landlordChips input').forEach(c => { c.checked = !S.roomType; });
+  // 房東附的家具：勾選狀態 = 房間裡實際有的（一開始都沒勾，勾了才放）
+  $$('#landlordChips input').forEach(c => { c.checked = S.furn.some(f => f.owned && furnKind(f) === LANDLORD_KIND[c.value]); });
   $('#pickerSkip').hidden = !!S.roomType;
   $('#pickerClose').hidden = !S.roomType;
   $('#roomPicker').hidden = false;
@@ -61,16 +63,19 @@ function startRoom(type) {
   S.room.L = Math.max(100, +$('#pickerL').value || ROOM_INFO[type].size[1]);
   S.room.H = Math.max(180, +$('#pickerH').value || 260);
   $('#roomW').value = S.room.W; $('#roomL').value = S.room.L; $('#roomH').value = S.room.H;
-  if ($('#pickerClear').checked) { S.furn = S.furn.filter(f => f.fixed); S.selected = null; }
+  if ($('#pickerClear').checked) { S.furn = S.furn.filter(f => f.fixed || f.owned); S.selected = null; }
   // 套房多一扇浴室門；雅房沒有
   S.doors = S.doors.filter(d => !d.bath);
   if (type === 'studio') S.doors.push({ wall: 'right', pos: 30, width: 70, dh: 200, bath: true });
   renderOpenings();
-  // 房東附的家具：先放進房間（已經有同一種就不重複放）
+  // 房東附的家具：照勾選同步——沒勾的拿掉，勾了、房間裡還沒有的放進去
   const added = [];
-  $$('#landlordChips input:checked').forEach(c => {
+  $$('#landlordChips input').forEach(c => {
+    const kind = LANDLORD_KIND[c.value];
+    if (!c.checked) { S.furn = S.furn.filter(f => !(f.owned && furnKind(f) === kind)); return; }
     const [name, w, d, h, z] = LANDLORD_ITEMS[c.value](type);
-    if (S.furn.some(f => furnKind(f) === LANDLORD_KIND[c.value])) return;
+    if (S.furn.some(f => f.owned && furnKind(f) === kind)) return;
+    S.furn = S.furn.filter(f => furnKind(f) !== kind || f.fixed);   // 原本自己放的同一種，換成房東附的
     const f = addFurniture(name, w, d, h, z);
     if (f) { f.owned = true; added.push(name); }
   });

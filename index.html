@@ -420,7 +420,7 @@
       <label class="field">長（上下）<span class="unit-input"><input id="pickerL" type="number" min="100" max="2000" step="5"><em>cm</em></span></label>
       <label class="field">天花板高<span class="unit-input"><input id="pickerH" type="number" min="180" max="600" step="5"><em>cm</em></span></label>
     </div>
-    <p class="picker-label">房東有附哪些家具？<span>附的會先放進房間，不用買，也不會被換掉</span></p>
+    <p class="picker-label">房東有附哪些家具？<span>勾了才會放進房間；附的不用買，也不會被換掉</span></p>
     <div class="chips landlord" id="landlordChips">
       <label class="chip"><input type="checkbox" value="bed">床</label>
       <label class="chip"><input type="checkbox" value="wardrobe">衣櫃</label>
@@ -429,7 +429,7 @@
       <label class="chip"><input type="checkbox" value="ac">冷氣</label>
     </div>
     <label class="check"><input type="checkbox" id="pickerNoDrill" checked>房東不給釘牆（不推薦吊櫃、層板、壁掛電視）</label>
-    <label class="check" id="pickerClearWrap"><input type="checkbox" id="pickerClear">清空房間裡現有的家具，重新開始</label>
+    <label class="check" id="pickerClearWrap"><input type="checkbox" id="pickerClear"><span id="pickerClearText">清空房間裡其他的家具，重新開始</span></label>
     <div class="modal-actions">
       <button class="btn" id="pickerStart">開始設計 →</button>
       <button class="link-btn" id="pickerSkip">先隨便看看（用雅房）</button>
