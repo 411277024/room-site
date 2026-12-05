@@ -15,12 +15,12 @@ const ROOM_TYPES = [
   { id: 'studio', zh: '套房', en: 'small rented studio room in Taiwan with its own bathroom behind a door (sleeping, working and living in one room)' },
 ];
 const STYLES = [
-  { zh: '日式無印', colors: ['#E9E1D3', '#C8B08A', '#FFFFFF'], en: 'Japanese Muji minimalist style: light natural wood furniture, white and beige palette, linen fabrics, low furniture, uncluttered surfaces, soft daylight' },
-  { zh: '北歐風',   colors: ['#F2F2EF', '#D9C3A0', '#7C9A7E'], en: 'Scandinavian style: light oak furniture, white walls, soft wool and knit textiles, green plants, warm pendant lamps' },
-  { zh: '韓系奶油', colors: ['#F3E7D3', '#E8D3B5', '#FFF8EC'], en: 'Korean cream style: soft cream and beige tones, rounded edges, boucle fabric, arched mirror, warm ambient lighting' },
-  { zh: '工業風',   colors: ['#3B3B3B', '#8A5A3C', '#A6A6A6'], en: 'industrial loft style: black metal frames, reclaimed wood, concrete or brick textures, leather, exposed Edison bulbs' },
-  { zh: '現代簡約', colors: ['#E6E7E8', '#9EA3A8', '#2F3337'], en: 'modern minimalist style: clean straight lines, neutral grey and white palette, hidden storage, matte finishes' },
-  { zh: '復古中古', colors: ['#7A4B2A', '#D9A441', '#2F6F6A'], en: 'mid-century modern style: walnut wood, tapered legs, mustard yellow and teal accents, globe lamps' },
+  { zh: '日式無印', colors: ['#E9E1D3', '#C8B08A', '#FFFFFF'], en: 'Japanese Muji style. Palette: warm off-white, oatmeal beige and natural light wood only, no other colours. Materials: plain undyed linen and cotton, rattan, paper lamp shade. Signature: completely plain solid-colour textiles with no patterns, low and sparse decor, uniform storage boxes, everything tidy and almost empty, soft diffused daylight. Avoid: patterns, plants in large numbers, black accents, posters, knitted chunky throws' },
+  { zh: '北歐風',   colors: ['#F2F2EF', '#D9C3A0', '#7C9A7E'], en: 'Scandinavian style. Palette: crisp cool white walls and bedding, light grey, with muted dusty blue and sage green accents and small matte black details. Materials: wool, chunky knit, pale oak. Signature: black-framed graphic or abstract prints, geometric-patterned cushions, a light grey or white-and-grey patterned rug, one big leafy plant, a white or black metal floor lamp, bright airy daylight, hygge cosiness. Avoid: warm beige-and-brown overall tone (keep it cool, bright and white), rattan' },
+  { zh: '韓系奶油', colors: ['#F3E7D3', '#E8D3B5', '#FFF8EC'], en: 'Korean cream aesthetic. Palette: ivory, cream, butter and milk-tea beige, everything soft and pastel. Materials: boucle, seersucker and waffle textures, frilled or rounded edges. Signature: arched full-length mirror, wavy or rounded shapes, warm fairy lights, mushroom or pleated lamp, cute small decor, dreamy soft warm glow. Avoid: dark colours, black metal, wood-heavy look' },
+  { zh: '工業風',   colors: ['#3B3B3B', '#8A5A3C', '#A6A6A6'], en: 'industrial loft style. Palette: charcoal, black, rust brown, cognac leather and concrete grey. Materials: black metal, raw dark wood, brick, concrete, leather. Signature: brick or concrete-look accent wall, black metal shelving, Edison bulb lighting, dark bedding, moody low warm light. Avoid: pastel or cream tones, white bright look' },
+  { zh: '現代簡約', colors: ['#E6E7E8', '#9EA3A8', '#2F3337'], en: 'modern minimalist style. Palette: pure white, cool light grey, charcoal and black only, high contrast, no wood tones visible on textiles. Materials: matte surfaces, smooth cotton, metal. Signature: plain grey and white bedding, slim black floor lamp, light grey curtains, one large black-and-white framed print, sleek straight lines, nearly empty surfaces, cool neutral light. Avoid: plants clutter, knitted or fringed throws, warm beige, rattan, natural textures' },
+  { zh: '復古中古', colors: ['#7A4B2A', '#D9A441', '#2F6F6A'], en: 'mid-century modern style. Palette: walnut brown, mustard yellow, teal and burnt orange. Materials: walnut wood, velvet, brass. Signature: globe or mushroom table lamp, bold geometric-pattern rug, mustard and teal cushions and bedding, vintage posters, rich warm colourful mood. Avoid: all-white or all-beige look' },
 ];
 let modeId = 'style', roomTypeId = 'yafang', styleIdx = 0;
 let photoFile = null, photo = null;   // photo = { blob, b64, w, h }
@@ -420,7 +420,9 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
       hasAngleRef ? 'The last image is an earlier rendering of this same room seen from a different corner. Keep exactly the same furniture designs, materials, colours, rug, plants and decor as in that rendering, so both views clearly show the same room; only the camera position changes, following the block model.' : '',
       realism, describeLayoutForAI(has3D() ? Room3D.viewInfo() : null)],
   }[modeId];
-  return [...p, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
+  // 風格要一眼看得出來，不要每種都畫成一樣的米色木頭風
+  const distinct = modeId === 'plan' ? '' : `The chosen style must be unmistakable at a glance and clearly different from other styles: apply its palette boldly to bedding, curtains, rug, cushions, wall decor and lighting, and do not default to a generic beige and light-wood look unless the style asks for it. If the existing furniture colour clashes with the style, it may be shown refinished in a style-appropriate colour (as with removable contact paper).`;
+  return [...p, distinct, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
 }
 
 /* ---------- 產生改造圖 ---------- */

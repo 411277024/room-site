@@ -18,13 +18,13 @@ const STYLE_KIT = [
     { zh: '收納', how: '白色收納盒統一顏色，桌面清空', pick: () => budPick('box'), en: 'uniform white storage boxes and clear surfaces' },
     { zh: '植物', how: '一兩盆小綠植', est: [300, 600], q: '黃金葛 小盆栽', en: 'one or two small green plants' },
   ],
-  [ // 北歐風
-    { zh: '寢具', how: '白＋淺灰床包，加一條針織毯', est: [600, 1300], q: '北歐 床包組 淺灰', en: 'white and light grey bedding with a knitted throw' },
-    { zh: '植物', how: '一盆大型綠植放角落', est: [800, 1500], q: '龜背芋 盆栽', en: 'a large green plant in the corner' },
-    { zh: '抱枕', how: '幾個淺色、幾何圖案的抱枕', pick: () => budPick('cushion'), n: 2, en: 'light cushions with simple geometric patterns' },
-    { zh: '地毯', how: '淺色短毛地毯', pick: () => catPick('rug'), en: 'a light-coloured low-pile rug' },
-    { zh: '掛畫', how: '黑白線條海報＋無痕掛勾', est: [200, 500], q: '北歐 海報 掛畫', en: 'simple black-and-white line art posters' },
-    { zh: '燈光', how: '暖光落地燈', pick: () => budPick('lamp'), en: 'a warm floor lamp' },
+  [ // 北歐風：冷白＋淺灰，霧藍／鼠尾草綠點綴，黑色細節
+    { zh: '寢具', how: '純白＋淺灰床包，加一條霧藍或鼠尾草綠的毯子', est: [600, 1300], q: '北歐 床包組 淺灰', en: 'crisp white and light grey bedding with a dusty blue throw' },
+    { zh: '掛畫', how: '黑框幾何／抽象海報＋無痕掛勾', est: [200, 500], q: '北歐 黑框 掛畫', en: 'black-framed abstract graphic prints' },
+    { zh: '抱枕', how: '霧藍、灰色幾何圖案抱枕', pick: () => budPick('cushion'), n: 2, en: 'dusty blue and grey geometric cushions' },
+    { zh: '地毯', how: '白灰色圖案地毯', pick: () => catPick('rug'), en: 'a white and grey patterned rug' },
+    { zh: '植物', how: '一盆大型綠植放角落', est: [800, 1500], q: '龜背芋 盆栽', en: 'a large leafy plant in the corner' },
+    { zh: '燈光', how: '白色或黑色金屬落地燈', pick: () => budPick('lamp'), en: 'a white or black metal floor lamp' },
   ],
   [ // 韓系奶油
     { zh: '寢具', how: '奶油色泡泡紗或華夫格床包', est: [600, 1300], q: '奶油色 泡泡紗 床包組', en: 'cream seersucker or waffle bedding' },
@@ -42,12 +42,13 @@ const STYLE_KIT = [
     { zh: '抱枕', how: '咖啡色、皮革感抱枕', pick: () => budPick('cushion'), n: 2, en: 'brown leather-look cushions' },
     { zh: '地毯', how: '深色平織地毯', pick: () => catPick('rug'), en: 'a dark flat-woven rug' },
   ],
-  [ // 現代簡約
+  [ // 現代簡約：白、冷灰、炭黑，高對比
+    { zh: '寢具', how: '白＋炭灰素面床包（不要圖案、不要流蘇毯）', est: [500, 1200], q: '素色 床包組 炭灰', en: 'plain white and charcoal grey bedding, no throw' },
     { zh: '收納', how: '收納盒統一成灰白色，桌面、地面清空', pick: () => budPick('box'), n: 2, en: 'uniform grey and white storage boxes, clear surfaces and floor' },
-    { zh: '寢具', how: '灰白色素面床包', est: [500, 1200], q: '素色 床包組 灰', en: 'plain grey and white bedding' },
-    { zh: '窗簾', how: '淺灰色窗簾', pick: () => budPick('curtain'), en: 'light grey curtains' },
-    { zh: '掛畫', how: '一幅黑白掛畫', est: [200, 500], q: '黑白 掛畫', en: 'one black-and-white framed print' },
     { zh: '燈光', how: '黑色細桿落地燈', pick: () => budPick('lamp'), en: 'a slim black floor lamp' },
+    { zh: '窗簾', how: '淺灰色素面窗簾', pick: () => budPick('curtain'), en: 'plain light grey curtains' },
+    { zh: '掛畫', how: '一幅大的黑白掛畫', est: [300, 700], q: '黑白 掛畫 大幅', en: 'one large black-and-white framed print' },
+    { zh: '地毯', how: '灰色素面短毛地毯', pick: () => catPick('rug'), en: 'a plain grey low-pile rug' },
   ],
   [ // 復古中古
     { zh: '抱枕', how: '芥末黃、孔雀綠抱枕', pick: () => budPick('cushion'), n: 2, en: 'mustard yellow and teal cushions' },
