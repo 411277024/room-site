@@ -139,22 +139,26 @@ function lightRule(now) {
 }
 // 給 AI：只畫預算內要做的改變
 function kitPrompt() {
-  if (modeId === 'plan' || !$('#kitWrap') || $('#kitWrap').hidden) return '';
+  const photoPlan = typeof isPhotoPlan === 'function' && isPhotoPlan();
+  if ((modeId === 'plan' && !photoPlan) || !$('#kitWrap') || $('#kitWrap').hidden) return '';
   const { now } = kitPlan(+($('#photoBudget')?.value || 0));
+  // 照片排的 3D：新家具另外列了，這裡只管照片裡原本的家具
+  if (photoPlan) return now.length ? `For the furniture and room already in the photo, make ONLY these renter-friendly changes, which are exactly what the user will buy: ${now.map(k => k.en).join('; ')}. Existing furniture may only change colour where this list says so, and keeps its exact shape and construction. The new furniture listed above is the only furniture added. ${lightRule(now)}` : lightRule(now);
   return now.length ? `Make ONLY these renter-friendly changes, which are exactly what the user will buy: ${now.map(k => k.en).join('; ')}. Everything not on this list must stay as in the photo: do not replace any furniture with a different model, do not add new furniture, appliances or TVs, and keep every piece's exact shape and construction; furniture may only change colour where this list says so. The style description above only sets colours and mood; do not add its signature items unless they are on this list. ${lightRule(now)}` : lightRule(now);
 }
 function renderKit() {
   const wrap = $('#kitWrap'); if (!wrap) return;
-  wrap.hidden = modeId === 'plan';
+  const photoPlan = typeof isPhotoPlan === 'function' && isPhotoPlan();
+  wrap.hidden = modeId === 'plan' && !photoPlan;      // 效果圖頁：3D 是照照片排的，才列「原本的家具怎麼換」
   if (wrap.hidden) return;
   const budget = +($('#photoBudget').value || 0), st = STYLES[styleIdx];
   const { now, later, total } = kitPlan(budget);
   const line = k => `<li><b>${k.zh}</b>：${k.how}<br>${k.p
     ? `<span class="dim">IKEA 參考款（顏色照上面挑）：</span><a href="${k.p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(k.p.series)}</b> ${esc(k.p.desc)}</a> ${money(k.p.price)}${k.n > 1 ? ` ×${k.n}` : ''}`
     : `估價 ${money(k.est[0])}–${money(k.est[1])}（預算用 ${money(k.cost)} 算）　<a href="${KIT_SHOP(k.q)}" target="_blank" rel="noopener noreferrer">找商品</a>`}${k.rugAlt ? `　<a href="https://shopee.tw/search?keyword=${encodeURIComponent(k.q)}&order=asc&sortBy=price" target="_blank" rel="noopener noreferrer">蝦皮找便宜的大地毯</a>` : ''}</li>`;
-  $('#kitTitle').textContent = `🛒 照片換成「${st.zh}」要買什麼`;
+  $('#kitTitle').textContent = photoPlan ? `🛒 原本的家具不用換：換成「${st.zh}」要買的軟裝、貼皮` : `🛒 照片換成「${st.zh}」要買什麼`;
   $('#kitBody').innerHTML = `
-    <p class="dim">照片裡的家具不動、不用換，換這幾樣最有感，依影響大小排序。
+    <p class="dim">${photoPlan ? '照片裡（和你標成「本來就有」）的家具不用買，換這幾樣就有新風格；新加的家具在下面另外列。' : '照片裡的家具不動、不用換，換這幾樣最有感，依影響大小排序。'}
       標「估價」的是網路常見價格，其他是 IKEA 台灣官網的價格。生成改造圖時，AI 也會照這份清單畫。</p>
     <p class="save-title">${budget ? `預算 ${money(budget)}：先做這 ${now.length} 樣，約 ${money(total)}` : `全部做約 ${money(total)}`}
       ${budget && total <= budget ? `<span class="ok-line">，還剩 ${money(budget - total)}</span>` : ''}</p>

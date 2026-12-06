@@ -167,7 +167,8 @@ function renderShop(A = analyze()) {
           <button class="ghost-btn tiny" data-apply="${ri}" data-pick="${pi}" title="把房間裡這件家具改成這個商品的真實尺寸，3D 會跟著變，看放不放得下">照這件改尺寸</button>
         </div>`).join('') : '<span class="dim">沒有對應的商品資料</span>');
       return `<tr>
-        <td><b>${esc(f.name)}</b>${issue ? `<br><span class="bad">還沒解決：${esc(issue)}</span>` : ''}</td>
+        <td><b>${esc(f.name)}</b>${issue ? `<br><span class="bad">還沒解決：${esc(issue)}</span>` : ''}
+          ${S.furn.some(o => o.photo) ? `<br><button class="ghost-btn tiny" data-have="${ri}" title="照片裡沒偵測到、是你自己補畫的現有家具：不用買，只會建議貼皮換色">這件我本來就有</button>` : ''}</td>
         <td class="num">${n}</td>
         <td class="num">${size}</td>
         <td class="prods">${prod}</td>
@@ -246,7 +247,17 @@ function bindShop() {
         : `尺寸合適的款式裡，能換便宜的 ${r.swapped} 件都換了（綠色標籤），還是 ${money(r.all)}，超過 ${money(r.all - b)}；表格下面有建議先不買哪幾樣`, r.all <= b ? 'budget-msg' : 'bad budget-msg');
     }, 600);
   });
-  $('#shopTable').addEventListener('click', e => { const b = e.target.closest('[data-apply]'); if (b) applyProductSize(+b.dataset.apply, +b.dataset.pick); });
+  $('#shopTable').addEventListener('click', e => {
+    const b = e.target.closest('[data-apply]'); if (b) applyProductSize(+b.dataset.apply, +b.dataset.pick);
+    // 照片裡沒偵測到、自己補畫的現有家具：標成本來就有，不用買（跟照片裡的家具一樣，只建議貼皮換色）
+    const h = e.target.closest('[data-have]');
+    if (h) {
+      const row = shopRows()[+h.dataset.have]; if (!row) return;
+      row.ids.forEach(id => { const f = S.furn.find(o => o.id === id); if (f) { f.owned = true; f.photo = true; } });
+      refresh(); if (typeof updateModeUI === 'function') updateModeUI();
+      toast(`${row.f.name}標成本來就有：不用買，下面「原本的家具」會建議怎麼換色`);
+    }
+  });
   $('#copyShop').onclick = async () => {
     try { await navigator.clipboard.writeText(shopText()); toast('已複製購物清單，可以貼到記事本或 LINE'); }
     catch { toast('這個瀏覽器不能自動複製，請直接選取表格內容', 'bad'); }

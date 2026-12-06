@@ -332,7 +332,7 @@ function init() {
     if (/桌/.test(n)) return 'desk';
     if (/燈/.test(n)) return 'lamp';
     if (/植物|盆栽|花/.test(n)) return 'plant';
-    if (/衣架|掛衣/.test(n)) return 'rack';
+    if (/衣架|掛衣|晾衣|曬衣/.test(n)) return 'rack';
     if (/衣櫃/.test(n)) return 'wardrobe';
     if (/櫃|收納|抽屜/.test(n) || z > 0) return 'cabinet';
     return 'generic';

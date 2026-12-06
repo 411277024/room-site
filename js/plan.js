@@ -27,7 +27,7 @@ const personR = () => walkCheck() ? Number($('#aisle').value) / 2 : 15;    // �
 const PRESETS = [
   ['單人床', 90, 188, 40, 0], ['雙人床', 150, 188, 40, 0], ['書桌', 120, 60, 75, 0], ['椅子', 45, 50, 90, 0],
   ['衣櫃', 100, 60, 200, 0], ['書櫃', 80, 30, 180, 0], ['床頭櫃', 40, 40, 50, 0], ['雙人沙發', 160, 85, 80, 0], ['單人沙發', 85, 85, 80, 0],
-  ['茶几', 90, 50, 45, 0], ['電視櫃', 150, 40, 50, 0], ['餐桌', 120, 80, 75, 0], ['收納櫃', 90, 40, 90, 0], ['抽屜櫃', 40, 50, 60, 0], ['穿衣鏡', 40, 5, 160, 0], ['地毯', 140, 200, 1, 0],
+  ['茶几', 90, 50, 45, 0], ['電視櫃', 150, 40, 50, 0], ['餐桌', 120, 80, 75, 0], ['收納櫃', 90, 40, 90, 0], ['抽屜櫃', 40, 50, 60, 0], ['穿衣鏡', 40, 5, 160, 0], ['地毯', 140, 200, 1, 0], ['晾衣桿', 30, 51, 111, 0], ['吊衣架', 90, 45, 160, 0],
   ['吊櫃', 80, 35, 70, 160], ['牆面層板', 80, 25, 4, 150], ['壁掛電視', 120, 8, 70, 100],   // 冷氣是房東的設備，租屋族不會動，不列
 ];
 
@@ -638,7 +638,7 @@ function renderList(A) {
           <label class="field">離地<input type="number" min="0" data-k="z" value="${zOf(f)}"></label>
         </div>
         <p class="note">離地：家具底部離地板幾公分。放在地上填 0，吊櫃、層板這類裝在牆上的才需要填。</p>
-        ${f.fixed ? '' : `<label class="check owned-check"><input type="checkbox" data-owned ${f.owned ? 'checked' : ''}>${f.photo ? '已經有了' : '房東附的'}（不用買、幫我挑家具不會換掉它）</label>`}
+        ${f.fixed ? '' : `<label class="check owned-check"><input type="checkbox" data-owned ${f.owned ? 'checked' : ''}>${f.photo || S.furn.some(o => o.photo) ? '我本來就有（照片沒偵測到的也算）' : '房東附的'}（不用買、幫我挑家具不會換掉它）</label>`}
         <div class="actions"><button class="btn secondary" data-act="rot">旋轉 90°</button><button class="btn danger" data-act="del">移除</button></div>
       </div>` : ''}
     </li>`;
@@ -796,7 +796,7 @@ function bindPlan() {
   $('#furnList').addEventListener('change', e => {
     if (!e.target.matches('[data-owned]')) return;
     const f = S.furn.find(o => o.id === +e.target.closest('.fitem').dataset.id);
-    if (f) { f.owned = e.target.checked; refresh(); }
+    if (f) { f.owned = e.target.checked; if (S.furn.some(o => o.photo && o.id !== f.id)) f.photo = f.owned; refresh(); }
   });
   $('#furnList').addEventListener('input', e => applySize(e, false));
   $('#furnList').addEventListener('change', e => applySize(e, true));

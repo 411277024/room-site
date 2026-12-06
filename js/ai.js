@@ -254,8 +254,17 @@ function readPhotoColors(src) {
     return [0, 1, 2].map(k => Math.round(mid.reduce((t, p) => t + p[k], 0) / mid.length));
   };
   const hex = c3 => '#' + c3.map(v => v.toString(16).padStart(2, '0')).join('');
-  const wallPx = px(0, 1, 0.1, 0.5).filter(p => lum(p) < 245 && lum(p) > 50);
-  const floorPx = px(0.2, 0.8, 0.82, 1);
+  const wallPx = px(0, 1, 0.1, 0.5).filter(p => lum(p) < 245 && lum(p) > 50 && Math.max(...p) - Math.min(...p) < 70);   // 牆面不太會是很鮮豔的顏色（海報、窗簾不算）
+  // 地板：照片下方常被床單、地毯蓋住（藍色床單會被當成地板）。只取「像地板」的顏色：
+  // 灰白黑（磁磚、水泥）或木頭色（紅≥綠≥藍），鮮豔的藍、綠、紫、粉這類多半是床單、地毯，不算
+  const floorLike = ([r, g2, b]) => { const mx = Math.max(r, g2, b), mn = Math.min(r, g2, b);
+    return mx - mn < 28 || (r >= g2 - 4 && g2 >= b - 4 && r - b < 130); };
+  const lowPx = px(0, 1, 0.68, 1), floorOk = lowPx.filter(floorLike);
+  // 木頭色（紅明顯多於藍）夠多就當木地板；不然是磁磚、水泥這類灰白色
+  // 木地板常常只在家具之間露出來，往上多看一點（下半張照片）
+  const woodPx = px(0, 1, 0.45, 1).filter(([r, g2, b]) => r - b >= 22 && r >= g2 && g2 >= b && Math.max(r, g2, b) < 235);
+  const floorPx = woodPx.length >= Math.max(30, floorOk.length * 0.2) ? woodPx
+    : floorOk.length > lowPx.length * 0.12 ? floorOk : px(0.2, 0.8, 0.82, 1);
   const all = px(0, 1, 0, 1);
   const avg = k => all.reduce((t, p) => t + p[k], 0) / all.length;
   const L = all.reduce((t, p) => t + lum(p), 0) / all.length, warm = avg(0) - avg(2);
@@ -485,7 +494,7 @@ function photoSpot(f) {
   const depth = cy < 0.34 ? 'far from the camera' : cy > 0.66 ? 'near the camera' : 'halfway into the room';
   const wall = backWallOf(f), w = { top: 'against the far wall facing the camera', left: 'against the left wall', right: 'against the right wall', bottom: 'against the wall behind the camera' }[wall] || 'standing free';
   const near = S.furn.filter(o => o.photo && o.id !== f.id).map(o => ({ o, d: Math.hypot(centerOf(rectOf(o)).x - (r.x + r.w / 2), centerOf(rectOf(o)).y - (r.y + r.h / 2)) })).sort((a, b) => a.d - b.d)[0];
-  const en = /衣架/.test(f.name) ? 'clothes rack' : EN_KIND[furnKind(f)] || 'piece of furniture';
+  const en = /晾衣|曬衣/.test(f.name) ? 'standing clothes drying rack' : /衣架/.test(f.name) ? 'clothes rack' : EN_KIND[furnKind(f)] || 'piece of furniture';
   return `${/^[aeiou]/.test(en) ? 'an' : 'a'} ${en} about ${f.w} cm wide, ${f.d} cm deep and ${f.h} cm tall, ${w}, ${lr}, ${depth}${near ? `, next to the existing ${/衣架/.test(near.o.name) ? 'clothes rack' : EN_KIND[furnKind(near.o)] || 'furniture'}` : ''}`;
 }
 async function generatePhotoPlan(btn, m, st) {
@@ -502,6 +511,7 @@ async function generatePhotoPlan(btn, m, st) {
     `Restyle it only through colours, bedding, curtains, cushions, rug and small decor, in this style: ${st.en}`,
     'Every piece of furniture already in the photo stays exactly where it is, with the same size and shape; do not move, remove or replace it with a different model.',
     adds.length ? `Add only these new pieces of furniture, drawn realistically at true scale with correct perspective and shadows: ${adds.map(photoSpot).join('; ')}.` : 'Do not add any furniture.',
+    typeof kitPrompt === 'function' ? kitPrompt() : '',
     ref ? 'The second image is a simple 3D block model of the same room seen from roughly the same side. Use it only to see where the new pieces go; do not copy its look, colours or the cut-away view.' : '',
     'Do not draw any text, labels or numbers.',
     decorPrompt(), $('#extra').value.trim() ? `The user's own request (Traditional Chinese), through decor and colours only: ${$('#extra').value.trim()}` : '',
