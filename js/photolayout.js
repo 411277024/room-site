@@ -51,8 +51,9 @@ function applyPhotoLayout(lay) {
     doors.push({ wall, pos: 30, width: 70, dh: 200, bath: true, out: true });
   }
   S.doors = doors;
-  S.windows = (Array.isArray(lay.windows) ? lay.windows : []).slice(0, 3)
-    .map(o => ({ ...plOpening(o, 120, 60, 240), sill: 90, wh: 120, door: false }));
+  // 落地窗（通往陽台）：從地板開到快到天花板、可以進出
+  S.windows = (Array.isArray(lay.windows) ? lay.windows : []).slice(0, 4)
+    .map(o => (o.balcony ? { ...plOpening(o, 150, 60, 300), sill: 0, wh: Math.min(220, S.room.H - 20), door: true } : { ...plOpening(o, 120, 60, 240), sill: 90, wh: 120, door: false }));
 
   // 家具：照 AI 畫的平面範圍放（中心、方向、靠哪面牆），尺寸用真實商品；撞到就找最近的空位
   const { W, L } = S.room, fr = v => (v !== null && v !== '' && Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : 0.5);   // 0 是貼牆，不能當成沒填
@@ -310,6 +311,7 @@ function plRowOf(o) {
 }
 const plKey = r => JSON.stringify([r.type, r.wall, r.seg, r.head, r.side]);
 function plOpenRow(o, kind) {
+  if (kind === 'window' && o.balcony) kind = 'balcony';
   const r = { cat: 'o', kind, wall: ['back', 'left', 'right', 'front'].includes(o.wall) ? o.wall : 'front', seg: plSeg3(plFr(o.pos)), orig: o };
   r.init = JSON.stringify([r.kind, r.wall, r.seg]);
   return r;
@@ -352,10 +354,11 @@ function plObjOf(r) {
 }
 function plcBuild() {
   const rows = PLC.rows;
-  const open = k => rows.filter(r => r.cat === 'o' && r.kind === k)
-    .map(r => (r.orig && JSON.stringify([r.kind, r.wall, r.seg]) === r.init ? r.orig : { wall: r.wall, pos: r.seg, widthCm: r.orig?.widthCm || (k === 'door' ? 80 : 120) }));
+  const open = (...ks) => rows.filter(r => r.cat === 'o' && ks.includes(r.kind))
+    .map(r => (r.orig && JSON.stringify([r.kind, r.wall, r.seg]) === r.init ? r.orig
+      : { wall: r.wall, pos: r.seg, widthCm: r.orig?.widthCm || ({ door: 80, balcony: 150 }[r.kind] || 120), balcony: r.kind === 'balcony' }));
   return { ...PLC.lay, roomWidthCm: PLC.W, roomLengthCm: PLC.L, hasOwnBathroom: PLC.bath, confirmed: true,
-    furniture: rows.filter(r => r.cat === 'f').map(plObjOf), windows: open('window'), doors: open('door') };
+    furniture: rows.filter(r => r.cat === 'f').map(plObjOf), windows: open('window', 'balcony'), doors: open('door') };
 }
 
 // 小平面圖：上＝後牆（正對鏡頭），下＝拍照的人
@@ -377,7 +380,8 @@ function plcPreview() {
     else if (o.wall === 'left') g.fillRect(pad - 4, Y(p) - w / 2, 8, w);
     else if (o.wall === 'right') g.fillRect(pad + W * k - 4, Y(p) - w / 2, 8, w);
   };
-  lay.windows.forEach(o => mark(o, '#3a8dde')); lay.doors.forEach(o => mark(o, '#c0392b'));
+  lay.windows.forEach(o => mark(o, o.balcony ? '#1f6fb5' : '#3a8dde')); lay.doors.forEach(o => mark(o, '#c0392b'));
+  g.textAlign = 'left'; g.font = '11px sans-serif'; g.fillStyle = '#3a8dde'; g.fillText('■ 窗', 4, c.height - 4); g.fillStyle = '#c0392b'; g.fillText('■ 門', 34, c.height - 4); g.textAlign = 'center'; g.font = '12px sans-serif';
   lay.furniture.filter(o => o.type !== 'chair').forEach(o => {
     const x1 = Math.min(plFr(o.x1), plFr(o.x2)), x2 = Math.max(plFr(o.x1), plFr(o.x2)), y1 = Math.min(plFr(o.y1), plFr(o.y2)), y2 = Math.max(plFr(o.y1), plFr(o.y2));
     g.fillStyle = 'rgba(200,150,100,.35)'; g.strokeStyle = '#8a5a36'; g.lineWidth = 1.5;
@@ -398,7 +402,7 @@ function plcRender() {
   const types = Object.entries(PL_ZH);
   const del = i => `<button type="button" class="pl-del" data-del="${i}" aria-label="刪掉這列" title="照片裡沒有這個">✕</button>`;
   const rows = PLC.rows.map((r, i) => {
-    if (r.cat === 'o') return `<li>${sel(i, 'kind', [['window', '窗戶'], ['door', '門']], r.kind)} 在 ${sel(i, 'wall', w4, r.wall)} 的 ${sel(i, 'seg', plSegs(r.wall), r.seg)}${del(i)}</li>`;
+    if (r.cat === 'o') return `<li>${sel(i, 'kind', [['window', '窗戶'], ['balcony', '落地窗（通陽台）'], ['door', '門']], r.kind)} 在 ${sel(i, 'wall', w4, r.wall)} 的 ${sel(i, 'seg', plSegs(r.wall), r.seg)}${r.note ? `<span class="dim">${r.note}</span>` : ''}${del(i)}</li>`;
     const t = sel(i, 'type', types, r.type);
     if (r.type === 'bed') {
       const sides = [['none', '不靠牆'], ...w4.filter(([w]) => plSide(w) !== plSide(r.head))];
@@ -446,7 +450,13 @@ function plConfirm(lay) {
   const fl = (Array.isArray(lay.furniture) ? lay.furniture : []).filter(o => PL_KINDS.includes(o.type)).slice(0, 14);
   const W0 = plR5(plClamp(lay.roomWidthCm, 150, 800, 300)), L0 = plR5(plClamp(lay.roomLengthCm, 150, 800, 350));
   PLC = { lay, W: W0, L: L0, W0, L0, bath: !!lay.hasOwnBathroom,
-    rows: [...fl.map(plRowOf), ...(lay.windows || []).slice(0, 3).map(o => plOpenRow(o, 'window')), ...(lay.doors || []).slice(0, 3).map(o => plOpenRow(o, 'door'))] };
+    rows: [...fl.map(plRowOf), ...(lay.windows || []).slice(0, 4).map(o => plOpenRow(o, 'window')), ...(lay.doors || []).slice(0, 3).map(o => plOpenRow(o, 'door'))] };
+  // 照片裡沒看到門：通常在拍照的人背後，先列出來讓使用者確認
+  if (!PLC.rows.some(r => r.kind === 'door')) {
+    const d = plOpenRow({ wall: 'front', pos: 0.2, widthCm: 80 }, 'door'); d.note = '（照片沒拍到門，先放在你背後，不對就改）';
+    PLC.rows.push(d);
+  }
+  if (!PLC.rows.some(r => r.kind === 'window' || r.kind === 'balcony')) PLC.rows.push(Object.assign(plOpenRow({ wall: 'back', pos: 0.5 }, 'window'), { orig: null, note: '（AI 沒看到窗，沒有窗就按 ✕）' }));
   $('#plCheckImg').src = `data:image/jpeg;base64,${photo.b64}`;
   $('#plCheckObs').textContent = lay.observations && lay.observations !== 'x' ? `AI 的描述：${String(lay.observations).slice(0, 400)}` : '';
   plcRender();

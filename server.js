@@ -189,12 +189,13 @@ Examples: a bed with its pillow against the back wall sticking out toward the ca
 If the photo is taken diagonally into a corner, still pick ONE wall as "back": the one the camera faces most directly (usually the one you see most of). Keep left/right consistent with it: "left" is the wall on the left side of the photo, which meets the back wall at the far left corner.
 Judge depth from perspective: things lower in the photo and larger are nearer the camera (small y). Use the floor lines, ceiling tiles and wall corners to judge positions and the room size.
 Only list what you can actually see. Types: bed, desk, chair, wardrobe, rack (open clothes rail), fridge (small fridge), bookshelf, nightstand, drawer (chest of drawers / plastic drawers), cabinet, sofa, armchair, tvstand, table, coffee, rug. Skip fans, air conditioners, boxes, bags and small objects.
+Look carefully for EVERY door and window, including ones only partly visible at the edges of the photo or behind curtains. A glass door to a balcony (floor-to-ceiling glass) is a window with "balcony": true. The entrance door is often not visible: then it is usually behind the camera; only list doors you can see.
 For doors and windows give the wall ("back", "left", "right", "front" = behind the camera) and "pos", the centre along that wall from 0 to 1, measured in the same plan coordinates (x for the back and front walls, y for the left and right walls).
 First, in "observations" (written in Traditional Chinese, short, the user will read it), describe in words where each item is (which wall it touches, near or far from the camera, left or right, which way it is long), then give the numbers so they agree with those words.
 Return exactly this shape:
 {"observations": "...", "roomWidthCm": number (left wall to right wall, usually 250-400), "roomLengthCm": number (camera wall to back wall, usually 250-450), "hasOwnBathroom": boolean,
  "doors": [{"wall": "...", "pos": 0-1, "widthCm": number}],
- "windows": [{"wall": "...", "pos": 0-1, "widthCm": number}],
+ "windows": [{"wall": "...", "pos": 0-1, "widthCm": number, "balcony": boolean}],
  "furniture": [{"type": "...", "x1": 0-1, "x2": 0-1, "y1": 0-1, "y2": 0-1, "touches": [...], "long": "x|y", "headWall": "beds only"}]}`;
 // 看圖模型：先試比較會推理空間的，帳號不能用（找不到、沒權限）就換下一個
 const VISION_MODELS = process.env.VISION_MODEL ? [process.env.VISION_MODEL] : ['gpt-5.2', 'gpt-5', 'gpt-4.1'];

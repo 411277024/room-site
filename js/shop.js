@@ -84,7 +84,12 @@ function matchProducts(f, limit = 2) {
     const fits = bigger <= 5 && diff < 0.8;
     // 尺寸「相近」：各邊差不多在 2 成以內（真實床框通常比床墊大一點，這種也算）
     const near = diff < 0.4;
-    return { p, pw, pd, bigger, styleOk, fits, near, chosen, score: diff + (bigger > 5 ? 0.3 : 0) - 0.3 * fit };
+    // 尺寸差不多（才會推薦）：寬、深各差 2 成或 12 cm 以內，高度差 3 成或 25 cm 以內（椅子、地毯不看高度），也不能比你排的大太多
+    const close = (a, b, r, cm) => Math.abs(a - b) <= Math.max(cm, b * r);
+    const kindF = furnKind(f);
+    const sizeOk = close(pw, f.w, 0.2, 12) && close(pd, f.d, 0.25, 12) && bigger <= 10
+      && (kindF === 'rug' || kindF === 'chair' || close(p.h, f.h, 0.3, 25));
+    return { p, pw, pd, bigger, styleOk, fits, near, sizeOk, chosen, score: diff + (bigger > 5 ? 0.3 : 0) - 0.3 * fit };
   }).sort((a, b) =>
     (b.chosen - a.chosen) ||                                   // 1. 挑家具時選的那件
     ((b.styleOk && b.fits) - (a.styleOk && a.fits)) ||         // 2. 風格對、尺寸放得下
@@ -102,7 +107,8 @@ const money = n => 'NT$' + n.toLocaleString('zh-TW');
    挑「省最多錢、又最不傷尺寸和風格」的那件換成便宜一點的，直到預算內或沒得換 */
 function budgetPicks(rows, budget) {
   // 換便宜的只考慮放得下的（不比你排的大超過 5 cm），不然便宜了卻放不進房間
-  const C = rows.map(({ f }) => matchProducts(f, 99).filter((x, i) => i === 0 || ((x.fits || x.near) && x.bigger <= 5)));
+  // 尺寸跟你排的差不多的才推薦（樣子不一樣沒關係），不合的不列
+  const C = rows.map(({ f }) => matchProducts(f, 99).filter(x => x.sizeOk || x.chosen));
   const idx = C.map(() => 0);
   const price = (i, j = idx[i]) => (C[i][j]?.p.price || 0) * rows[i].n;
   const sum = () => C.reduce((t, _, i) => t + price(i), 0);
@@ -150,29 +156,28 @@ function renderShop(A = analyze()) {
     rows.map(({ f, n, ids }, ri) => {
       const kind = furnKind(f), issue = ids.map(id => A.issues[id]?.[0]).find(Boolean);
       const size = `${f.w}×${f.d}×${f.h} cm${zOf(f) ? `，裝在離地 ${zOf(f)} cm` : ''}`;
-      // 關鍵字：風格＋家具＋寬度（太多條件蝦皮會找不到，深度、高度自己看）
-      const q = `${ss.kw} ${f.name} ${f.w}`;
+      // 關鍵字：風格＋家具（加尺寸數字蝦皮常常找不到東西，尺寸寫在「買的時候注意」自己對）
+      const q = `${ss.kw} ${f.name}`;
       // 顯示：照預算選的那件＋另一個選擇（預算換掉的話，另一個就是原本最推薦的）
       const cands = plan.C[ri], k = plan.idx[ri];
       const picks = cands.length ? [cands[k], k > 0 ? cands[0] : cands[1]].filter(Boolean) : [];
       const labels = [k > 0 ? '<span class="budget-tag">預算內選這個</span>' : '', k > 0 ? '<span class="dim">預算夠的話：</span>' : ''];
       SHOP_SHOWN[ri] = picks;
       if (picks[0]) priced++;
-      const noStyle = picks.length && !picks.some(x => x.styleOk && (x.fits || x.near))
-        ? `<span class="dim">沒有符合「${esc(st.zh)}」又尺寸合適的商品，以下依尺寸推薦</span>` : '';
+      const noStyle = picks.length && !picks.some(x => x.styleOk)
+        ? `<span class="dim">IKEA 尺寸差不多的沒有「${esc(st.zh)}」的款，樣子不同但放得下：</span>` : '';
       const prod = noStyle + (picks.length ? picks.map(({ p, pw, pd, bigger, styleOk }, pi) => `
         <div class="prod">${labels[pi] || ''}
           <a href="${p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(p.series)}</b> ${esc(p.desc)}</a>
-          <span class="prod-meta">${money(p.price)}・${pw}×${pd}×${p.h} cm${styleOk ? '・<em>適合這個風格</em>' : ''}${bigger > 5 ? `・<span class="bad">比你排的大 ${Math.round(bigger)} cm</span>` : ''}</span>
-          <button class="ghost-btn tiny" data-apply="${ri}" data-pick="${pi}" title="把房間裡這件家具改成這個商品的真實尺寸，3D 會跟著變，看放不放得下">照這件改尺寸</button>
-        </div>`).join('') : '<span class="dim">沒有對應的商品資料</span>');
+          <span class="prod-meta">${money(p.price)}・${pw}×${pd}×${p.h} cm${styleOk ? '・<em>適合這個風格</em>' : ''}${bigger > 5 ? `・比你排的大 ${Math.round(bigger)} cm` : ''}</span>
+        </div>`).join('') : '<span class="dim">IKEA 沒有尺寸差不多的，點右邊「蝦皮」找（便宜的排前面）</span>');
       return `<tr>
         <td><b>${esc(f.name)}</b>${issue ? `<br><span class="bad">還沒解決：${esc(issue)}</span>` : ''}
           ${S.furn.some(o => o.photo) ? `<br><button class="ghost-btn tiny" data-have="${ri}" title="照片裡沒偵測到、是你自己補畫的現有家具：不用買，只會建議貼皮換色">這件我本來就有</button>` : ''}</td>
         <td class="num">${n}</td>
         <td class="num">${size}</td>
         <td class="prods">${prod}</td>
-        <td class="tip">${esc(KIND_TIP[kind] || '尺寸寧可小一點，不要比排的還大')}</td>
+        <td class="tip">${esc(KIND_TIP[kind] || '尺寸寧可小一點，不要比排的還大')}<br><b>網路上找：寬 ${f.w}、深 ${f.d} cm 左右</b>（差幾公分沒關係）</td>
         <td class="links">${shopLinks(q).map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`).join('')}</td>
       </tr>`;
     }).join('') + '</tbody>';
@@ -212,21 +217,6 @@ function renderShop(A = analyze()) {
 }
 
 /* 套用商品尺寸：把同一列的家具都改成那件商品的寬、深、高 */
-function applyProductSize(rowIdx, pickIdx) {
-  const row = shopRows()[rowIdx]; if (!row) return;
-  const pick = SHOP_SHOWN[rowIdx]?.[pickIdx]; if (!pick) return;
-  row.ids.forEach(id => {
-    const f = S.furn.find(o => o.id === id); if (!f) return;
-    f.w = pick.pw; f.d = pick.pd; f.h = furnKind(f) === 'rug' ? f.h : pick.p.h;
-    const r = rectOf(f);
-    f.x = Math.min(Math.max(0, f.x), S.room.W - r.w); f.y = Math.min(Math.max(0, f.y), S.room.L - r.h);
-  });
-  refresh();
-  if ($('#view-ai').classList.contains('is-active')) updateModeUI();     // 換風格頁：重拍「你的擺法」
-  const is = analyze().issues[row.ids[0]];
-  toast(is?.length ? `已換成 ${pick.p.series} 的尺寸，但${is[0]}` : `已換成 ${pick.p.series} 的尺寸，放得下`, is?.length ? 'bad' : '');
-}
-
 function shopText() {
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
   const { W, L, H } = S.room;
@@ -252,7 +242,6 @@ function bindShop() {
     }, 600);
   });
   $('#shopTable').addEventListener('click', e => {
-    const b = e.target.closest('[data-apply]'); if (b) applyProductSize(+b.dataset.apply, +b.dataset.pick);
     // 照片裡沒偵測到、自己補畫的現有家具：標成本來就有，不用買（跟照片裡的家具一樣，只建議貼皮換色）
     const h = e.target.closest('[data-have]');
     if (h) {

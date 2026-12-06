@@ -201,6 +201,13 @@ const furnEn = name => FURN_EN[name] || Object.entries(FURN_EN).find(([zh]) => n
 /* 給 AI 的文字說明：用顏色對應每個方塊，並說明它在畫面上的位置、靠哪面牆、多大、多高 */
 /* info：3D 鏡頭提供的 { view(x, y) → { sx 左右 -1～1, d 前後 -1～1 }, near(牆) → 是不是靠近鏡頭被切掉的牆 }
    沒有 3D 時，用舊的四個角落投影 */
+// 每種家具幾件，尤其是椅子：AI 很常在書桌椅後面多畫一張
+function countLine() {
+  const n = {}; S.furn.filter(f => !f.fixed).forEach(f => { const k = furnKind(f); n[k] = (n[k] || 0) + 1; });
+  const seats = (n.chair || 0) + (n.armchair || 0) + (n.sofa || 0);
+  const parts = Object.entries(n).filter(([k]) => k !== 'rug').map(([k, c]) => `${c} ${typeof EN_KIND !== 'undefined' && EN_KIND[k] || k}${c > 1 ? 's' : ''}`);
+  return `Furniture count, exactly: ${parts.join(', ')}. That means exactly ${seats || 'no'} seat${seats === 1 ? '' : 's'} in total (chairs, stools, armchairs and sofas together): do not draw any extra chair or stool anywhere, not even a second chair behind or next to the desk chair, and no extra table.`;
+}
 function describeLayoutForAI(info = null) {
   const { W, L, H } = S.room;
   const az = [45, 135, 225, 315][view3d.angle] * Math.PI / 180, ca = Math.cos(az), sa = Math.sin(az);
@@ -238,6 +245,7 @@ function describeLayoutForAI(info = null) {
   return [
     `Room: ${W}×${L} cm floor, ceiling ${H} cm.`,
     `Openings: ${openings.join('; ') || 'none'}. These are the ONLY windows and doors: do not add any other door, window or opening anywhere.`,
+    countLine(),
     `Each coloured object below is exactly one piece of furniture. Draw exactly these ${S.furn.filter(f => !f.fixed).length} pieces, each at the same place, size and orientation as its coloured object; do not move, swap, merge or replace them, and do not add any other large furniture.`,
     ...lines,
     ...(S.furn.some(f => f.fixed) ? ['The plain wall-coloured blocks are parts of the building (pillars or a cut-off corner of an L-shaped room); keep them as walls.'] : []),
