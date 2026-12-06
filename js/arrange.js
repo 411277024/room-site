@@ -50,7 +50,10 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const overlapArea = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 // 家具的「正面」朝哪邊：朝房間中央（和 3D 模型的朝向一致）。回傳單位向量
+// 使用者自己轉過的（f.face）：照他轉的方向，不管放在哪裡
+const faceOf = f => (f.face && (f.rot ? f.face.x : f.face.y) ? (f.rot ? { x: Math.sign(f.face.x), y: 0 } : { x: 0, y: Math.sign(f.face.y) }) : null);
 function frontDir(f) {
+  const fixed = faceOf(f); if (fixed) return fixed;
   const r = rectOf(f), c = centerOf(r);
   if (!f.rot) return { x: 0, y: S.room.L / 2 >= c.y ? 1 : -1 };
   return { x: S.room.W / 2 >= c.x ? 1 : -1, y: 0 };
@@ -559,6 +562,7 @@ async function runPickAndArrange() {
   await makePlans($('#pickArrange'), items);
 }
 async function makePlans(btn, items) {
+  items = items.map(({ face, ...f }) => f);       // 整間重排：朝向交給排法決定
   setBusy(btn, true);
   $('#plans').innerHTML = '<p class="note">正在試各種擺法…</p>';
   await sleep(30);

@@ -340,6 +340,8 @@ function init() {
 
   // 家具朝向：正面朝房間中央（靠牆的就是背靠牆）；椅子朝最近的桌子
   function yawOf(f) {
+    // 使用者自己轉過的方向
+    if (f.face && (f.rot ? f.face.x : f.face.y)) return f.rot ? (f.face.x > 0 ? Math.PI / 2 : -Math.PI / 2) : (f.face.y > 0 ? 0 : Math.PI);
     const r = rectOf(f), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     let tx = S.room.W / 2, ty = S.room.L / 2;
     if (typeOf(f) === 'chair') {
@@ -700,7 +702,7 @@ function init() {
     if (isHanging(f)) {
       // 吊櫃、層板：沿著牆滑，靠近另一面牆就換過去
       const r0 = rectOf(f), g = furnitureAt(f.name, f.w, f.d, f.h, f.z, p.x - drag.dx + r0.w / 2, p.z - drag.dz + r0.h / 2, f.id);
-      f.x = g.x; f.y = g.y; f.rot = g.rot;
+      f.x = g.x; f.y = g.y; f.rot = g.rot; delete f.face;      // 掛牆的永遠背靠牆
     } else {
       const r = rectOf(f), pos = snapPosition(f, p.x - drag.dx, p.z - drag.dz);
       f.x = Math.min(Math.max(0, pos.x), W - r.w);

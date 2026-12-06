@@ -639,7 +639,7 @@ function renderList(A) {
         </div>
         <p class="note">離地：家具底部離地板幾公分。放在地上填 0，吊櫃、層板這類裝在牆上的才需要填。</p>
         ${f.fixed ? '' : `<label class="check owned-check"><input type="checkbox" data-owned ${f.owned ? 'checked' : ''}>${f.photo || S.furn.some(o => o.photo) ? '我本來就有（照片沒偵測到的也算）' : '房東附的'}（不用買、幫我挑家具不會換掉它）</label>`}
-        <div class="actions"><button class="btn secondary" data-act="rot">旋轉 90°</button><button class="btn danger" data-act="del">移除</button></div>
+        <div class="actions"><button class="btn secondary" data-act="rot">轉向（順時針 90°）</button><button class="btn danger" data-act="del">移除</button></div>
       </div>` : ''}
     </li>`;
   }).join('');
@@ -890,5 +890,11 @@ function snapPosition(f, rawX, rawY) {
   return { x: snapAxis(rawX, r.w, xLines), y: snapAxis(rawY, r.h, yLines) };
 }
 
-function rotate(id) { const f = S.furn.find(f => f.id === id); if (f) f.rot = f.rot ? 0 : 1; }
+// 旋轉 90°：正面順時針轉到下一個方向（四個方向輪流），記住使用者轉的方向
+function rotate(id) {
+  const f = S.furn.find(f => f.id === id); if (!f) return;
+  if (isHanging(f)) { f.rot = f.rot ? 0 : 1; delete f.face; return; }      // 掛牆的：背一定靠牆
+  const d = frontDir(f), nd = { x: -d.y, y: d.x };
+  f.rot = nd.x ? 1 : 0; f.face = nd;
+}
 function removeFurn(id) { S.furn = S.furn.filter(f => f.id !== id); if (S.selected === id) S.selected = null; }
