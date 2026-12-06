@@ -176,6 +176,11 @@ async function readPhotoLayout() {
   } catch {}
   return first;
 }
+// 讀照片（同一張只讀一次）並照它排 3D
+async function layoutFromPhoto() {
+  if (!photo.layout) photo.layout = await readPhotoLayout();
+  return applyPhotoLayout(photo.layout);
+}
 // 規劃擺放頁上方的說明：這是推測的，請確認
 function showPhotoNote(html) {
   const el = $('#photoLayoutNote');
@@ -205,8 +210,7 @@ async function photoToPlan(text, btn) {
   btn.textContent = '正在看照片裡的擺設…';
   toast('正在看照片裡的擺設（會看兩次，比較準），大約 20–40 秒…');
   try {
-    if (!photo.layout) photo.layout = await readPhotoLayout();
-    const { count, missing } = applyPhotoLayout(photo.layout);
+    const { count, missing } = await layoutFromPhoto();
     $('#needText').value = text;
     showView('plan');
     if (text) runPendingNeeds(text);

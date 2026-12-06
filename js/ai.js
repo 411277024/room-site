@@ -157,7 +157,9 @@ async function updateModeUI() {
   if (isPlan) {
     const A = analyze(), n = countIssues(A);
     $('#planSourceText').innerHTML = !S.furn.length
-      ? '<b>房間還是空的。</b>先到「規劃擺放」放幾件家具，再回來生成。'
+      ? (photo
+        ? '<b>3D 房間還是空的。</b>按「產生效果圖」會先照你的照片把家具排進 3D（AI 看照片約 20–40 秒），再生成。<br><button class="link-btn" type="button" data-plan-from-photo>先照照片排 3D 就好（不生成）</button>'
+        : '<b>房間還是空的。</b>先到「規劃擺放」放幾件家具；或在下面加一張房間照片，按「產生效果圖」會照照片幫你排。')
       : `<b>${S.furn.length} 件家具</b>，${n ? `<span class="bad">還有 ${n} 個問題沒解決</span>，生成前建議先修好。` : '檢查都通過了。'}<br><span class="dim">用「規劃擺放」3D 裡目前的角度拍照。</span>`;
     planShot = S.furn.length ? await takePlanShot() : null;
     // 縮圖：顯示會拿去生成的那個角度
@@ -363,7 +365,11 @@ const blobToB64 = b => new Promise(r => { const fr = new FileReader(); fr.onload
 
 /* ---------- 前後對照（拖曳中間的把手） ---------- */
 function beforeImage() {
-  if (modeId === 'plan') return planShot ? { src: planShot.dataUrl, w: planShot.w, h: planShot.h, label: '你的擺法' } : null;
+  if (modeId === 'plan') {
+    if (planShot) return { src: planShot.dataUrl, w: planShot.w, h: planShot.h, label: '你的擺法' };
+    // 3D 還沒放家具、但加了照片：先顯示照片
+    return photo ? { src: `data:image/jpeg;base64,${photo.b64}`, w: photo.w, h: photo.h, label: '你的照片' } : null;
+  }
   return photo ? { src: `data:image/jpeg;base64,${photo.b64}`, w: photo.w, h: photo.h, label: '改造前' } : null;
 }
 function renderCompare() {
@@ -372,7 +378,7 @@ function renderCompare() {
   if (afterSrc) $('#downloadAfter').href = afterSrc;
   if (!before) {
     c.style.aspectRatio = '4 / 3';
-    c.innerHTML = `<div class="compare-empty">${modeId === 'plan' ? '先到「規劃擺放」排好家具，<br>這裡會顯示你的擺法。' : '上傳一張房間照片，<br>改造前後會在這裡對照。'}</div>`;
+    c.innerHTML = `<div class="compare-empty">${modeId === 'plan' ? '先到「規劃擺放」排好家具，<br>或在左邊加一張房間照片，<br>這裡會顯示你的擺法。' : '上傳一張房間照片，<br>改造前後會在這裡對照。'}</div>`;
     return;
   }
   c.style.aspectRatio = `${before.w} / ${before.h}`;
@@ -464,12 +470,35 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
 }
 
 /* ---------- 產生改造圖 ---------- */
+// 效果圖頁：3D 是空的、有照片 → 照照片排 3D（photolayout.js），不用先跑去規劃擺放
+async function planFromPhoto(btn) {
+  if (provider() === 'mock') { $('#aiErr').textContent = '試用模式看不了照片，沒辦法照照片排家具：請先到「規劃擺放」放家具，或輸入使用密碼改用 OpenAI。'; return false; }
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = '正在看照片裡的擺設…';
+  toast('先照你的照片把家具排進 3D（約 20–40 秒）…');
+  try {
+    const { count } = await layoutFromPhoto();
+    if (!count) { $('#aiErr').textContent = '照片裡看不出家具，請到「規劃擺放」自己放幾件。'; return false; }
+    if (has3D()) Room3D.setPose(Room3D.frontPose());
+    showPhotoRef();                       // 規劃擺放的 3D 角落也放照片，方便對照
+    await updateModeUI();
+    toast(`照照片排了 ${count} 件家具，到「規劃擺放」可以調整位置`);
+    return true;
+  } catch (e) {
+    $('#aiErr').textContent = `看不出照片裡的擺設（${e.message}），請到「規劃擺放」放幾件家具。`;
+    return false;
+  } finally { btn.disabled = false; btn.textContent = old; }
+}
 async function generateImage() {
   $('#aiErr').textContent = '';
   const m = mode(), st = STYLES[styleIdx], btn = $('#genImg');
   let images, mockBase, res, key = null, angleRef = null;
   if (modeId === 'plan') {
-    if (!S.furn.length) { $('#aiErr').textContent = '平面圖還是空的，先到「規劃擺放」放幾件家具。'; return false; }
+    if (!S.furn.length) {
+      if (!photo) { $('#aiErr').textContent = '房間還是空的：先到「規劃擺放」放幾件家具，或加一張房間照片，我們照照片幫你排。'; return false; }
+      // 有照片：先照照片把家具排進 3D，再生成
+      if (!(await planFromPhoto(btn))) return false;
+    }
     planShot = await takePlanShot();
     key = resultKey();
     // 其他角度已經有真的 AI 結果，就把最近一張一起送過去當參考
@@ -539,6 +568,10 @@ function onProvider(silent) {
 }
 
 function bindAI() {
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-plan-from-photo]');
+    if (b && await planFromPhoto(b)) showView('plan');
+  });
   $('#siteCode').value = siteCode();
   $('#siteCode').addEventListener('change', async () => {
     try { localStorage.setItem('siteCode', $('#siteCode').value.trim()); } catch {}
