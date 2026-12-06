@@ -325,7 +325,7 @@ function init() {
     if (/鏡/.test(n)) return 'mirror';
     if (/冷氣/.test(n)) return 'ac';
     if (/層板/.test(n) || (z > 0 && f.h <= 8)) return 'wallshelf';
-    if (/書櫃|書架|層架|開放櫃/.test(n)) return 'bookshelf';
+    if (/書櫃|書架|層架|開放櫃|三層櫃/.test(n)) return 'bookshelf';
     if (/茶几|邊桌/.test(n)) return 'coffee';
     if (/梳妝/.test(n)) return 'vanity';
     if (/餐桌/.test(n)) return 'table';

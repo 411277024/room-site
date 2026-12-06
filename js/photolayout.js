@@ -128,7 +128,8 @@ function applyPhotoLayout(lay) {
     Object.assign(c, { rot: t.rot, x: t.x, y: t.y, _atDesk: dk.id });
   }
   nextId = Math.max(nextId, id);
-  S.furn = placed.map(({ _kind, _atDesk, ...f }) => f);
+  // 記住照片裡的原位：之後被拖走，效果圖就不能只改照片
+  S.furn = placed.map(({ _kind, _atDesk, ...f }) => ({ ...f, home: [f.x, f.y, f.rot] }));
 
   roomTypeId = type; renderRoomTypes();
   renderOpenings(); renderPresets(); updateRoomBadge();

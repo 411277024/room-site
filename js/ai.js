@@ -160,6 +160,8 @@ async function updateModeUI() {
       ? (photo
         ? '<b>3D 房間還是空的，沒關係。</b>按「產生效果圖」會直接把你的照片換成這個風格（跟「照片換風格」一樣，家具不動）。<br><span class="dim">要加床、衣櫃這類佔位置的家具，再到「規劃擺放」用 3D 排。</span>'
         : '<b>房間還是空的。</b>先到「規劃擺放」放幾件家具；或在下面加一張房間照片，直接把照片換風格。')
+      : isPhotoPlan() && photoMoved()
+        ? `<b>你移動了照片裡的家具</b>，原本照片的角度畫不出新的位置，所以改用 3D 目前的角度、照你新的擺法生成（照片只參考牆面、地板顏色和光線）。<br><span class="dim">想要跟原照片一樣真實的圖：到「規劃擺放」把家具移回原位（或按 ↶ 復原）。要換角度，在 3D 轉好再按生成。</span>`
       : isPhotoPlan()
         ? `<b>照你的照片改</b>：照片裡的家具不動，只把新加的 ${S.furn.filter(f => !f.photo && !f.fixed).length} 件畫進照片，看起來會跟原本的照片一樣真實。${n ? `<br><span class="bad">3D 還有 ${n} 個問題</span>，實際上沒問題的話，可以在「規劃擺放」按「實際上沒問題」。` : ''}`
         : `<b>${S.furn.length} 件家具</b>，${n ? `<span class="bad">還有 ${n} 個問題沒解決</span>，生成前建議先修好。` : '檢查都通過了。'}<br><span class="dim">用「規劃擺放」3D 裡目前的角度拍照。</span>`;
@@ -188,7 +190,11 @@ function layoutSig() {
 const curPoseKey = () => has3D() ? Room3D.poseKey() : 'a' + view3d.angle;
 // 3D 是照照片排的（有照片裡的家具）：效果圖直接改那張照片，跟角度無關
 const isPhotoPlan = () => modeId === 'plan' && !!photo && S.furn.some(f => f.photo);
-const resultKey = (pk = isPhotoPlan() ? 'photo' : curPoseKey()) => `${styleIdx}|${pk}|${layoutSig()}`;
+// 照片裡的家具被移走（超過 40 cm 或轉向）：照片的角度畫不出新的擺法
+const photoMoved = () => S.furn.some(f => f.photo && f.home && (Math.abs(f.x - f.home[0]) + Math.abs(f.y - f.home[1]) > 40 || f.rot !== f.home[2]));
+// 效果圖直接改照片：照片排的 3D、而且照片裡的家具還在原位
+const photoEdit = () => isPhotoPlan() && !photoMoved();
+const resultKey = (pk = photoEdit() ? 'photo' : curPoseKey()) => `${styleIdx}|${pk}|${layoutSig()}`;
 // 同一個風格、同一個擺法下，已經生成過的所有角度
 function shotsForNow() {
   const head = `${styleIdx}|`, tail = `|${layoutSig()}`;
@@ -379,7 +385,7 @@ const blobToB64 = b => new Promise(r => { const fr = new FileReader(); fr.onload
 /* ---------- 前後對照（拖曳中間的把手） ---------- */
 function beforeImage() {
   if (modeId === 'plan') {
-    if (isPhotoPlan()) return { src: `data:image/jpeg;base64,${photo.b64}`, w: photo.w, h: photo.h, label: '你的照片' };
+    if (photoEdit()) return { src: `data:image/jpeg;base64,${photo.b64}`, w: photo.w, h: photo.h, label: '你的照片' };
     if (planShot) return { src: planShot.dataUrl, w: planShot.w, h: planShot.h, label: '你的擺法' };
     // 3D 還沒放家具、但加了照片：先顯示照片
     return photo ? { src: `data:image/jpeg;base64,${photo.b64}`, w: photo.w, h: photo.h, label: '你的照片' } : null;
@@ -409,7 +415,7 @@ function renderCompare() {
     <div class="cmp-handle"></div>
     <span class="cmp-tag left">${before.label}</span><span class="cmp-tag right">改造後</span>
     ${afterIsMock ? '<span class="mock-badge">模擬模式：只換了色調，不是 AI 生成</span>'
-      : modeId === 'plan' && !isPhotoPlan() ? '<span class="mock-badge mood">氛圍參考：AI 會自由發揮，實際擺放以 3D 為準</span>' : ''}
+      : modeId === 'plan' && !photoEdit() ? '<span class="mock-badge mood">氛圍參考：AI 會自由發揮，實際擺放以 3D 為準</span>' : ''}
     <input class="cmp-range" type="range" min="0" max="100" value="50" aria-label="拖曳比較改造前後">`;
   const r = $('.cmp-range', c), set = () => c.style.setProperty('--pos', r.value + '%');
   r.oninput = set; set();
@@ -547,7 +553,7 @@ async function generateImage() {
       toast('3D 還沒排家具，直接把你的照片換風格');
       return generateImage();
     }
-    if (isPhotoPlan()) return generatePhotoPlan(btn, m, st);
+    if (photoEdit()) return generatePhotoPlan(btn, m, st);
     planShot = await takePlanShot();
     key = resultKey();
     // 其他角度已經有真的 AI 結果，就把最近一張一起送過去當參考

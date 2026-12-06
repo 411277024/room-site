@@ -26,7 +26,7 @@ function furnKind(f) {
   if (/鏡/.test(n)) return 'mirror';
   if (/冷氣/.test(n)) return 'ac';
   if (/層板/.test(n) || (z > 0 && f.h <= 8)) return 'wallshelf';
-  if (/書櫃|書架|層架|開放櫃/.test(n)) return 'bookshelf';
+  if (/書櫃|書架|層架|開放櫃|三層櫃/.test(n)) return 'bookshelf';
   if (/邊桌|小桌/.test(n)) return 'sidetable';
   if (/茶几/.test(n)) return 'coffee';
   if (/梳妝/.test(n)) return 'vanity';
@@ -628,7 +628,7 @@ const NEED_WORDS = [
 ];
 // 文字裡的家具名稱 → [種類, 放進房間的名稱]（長的寫前面，先比對）
 const ITEM_WORDS = [
-  ['晾衣桿', 'dryrack', '晾衣桿'], ['晾衣架', 'dryrack', '晾衣桿'], ['曬衣架', 'dryrack', '晾衣桿'], ['吊衣架', 'rack', '吊衣架'], ['掛衣架', 'rack', '吊衣架'], ['衣架', 'rack', '吊衣架'],
+  ['三層櫃', 'shelf3', '三層櫃'], ['晾衣桿', 'rack', '吊衣架'], ['晾衣架', 'rack', '吊衣架'], ['曬衣架', 'rack', '吊衣架'], ['吊衣架', 'rack', '吊衣架'], ['掛衣架', 'rack', '吊衣架'], ['衣架', 'rack', '吊衣架'],
   ['單人沙發', 'armchair', '單人沙發'], ['雙人沙發', 'sofa', '雙人沙發'], ['沙發', 'sofa', '雙人沙發'], ['單椅', 'armchair', '單人沙發'],
   ['床頭櫃', 'nightstand', '床頭櫃'], ['抽屜櫃', 'drawer', '抽屜櫃'], ['收納櫃', 'cabinet', '收納櫃'], ['電視櫃', 'tvstand', '電視櫃'],
   ['衣櫃', 'wardrobe', '衣櫃'], ['書櫃', 'bookshelf', '書櫃'], ['書架', 'bookshelf', '書櫃'], ['吊櫃', 'hangcab', '吊櫃'],
@@ -640,7 +640,7 @@ const ITEM_WORDS = [
 ];
 const HANG_Z = { 吊櫃: 160, 牆面層板: 150, 壁掛電視: 100, 冷氣: 215 };
 const ZH_NUM = { 一: 1, 兩: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
-const ITEM_FALLBACK = { dryrack: [30, 51, 111], rack: [90, 45, 160], hangcab: [80, 35, 70], drawer: [40, 50, 60], tv: [120, 8, 70], mirror: [40, 5, 160], ac: [80, 25, 30], plant: [35, 35, 90], wardrobe: [100, 60, 200], smallrug: [100, 150, 1] };
+const ITEM_FALLBACK = { shelf3: [60, 30, 85], dryrack: [30, 51, 111], rack: [90, 45, 160], hangcab: [80, 35, 70], drawer: [40, 50, 60], tv: [120, 8, 70], mirror: [40, 5, 160], ac: [80, 25, 30], plant: [35, 35, 90], wardrobe: [100, 60, 200], smallrug: [100, 150, 1] };
 
 /* 把一句話拆成：要加的家具（含數量）＋情境 */
 function parseRequest(text) {
@@ -676,7 +676,7 @@ function addForNeeds(text) {
   // 做一件家具（用 IKEA 商品的尺寸）
   const make = (kind, name, opts = {}) => {
     const pk = kind === 'hangcab' ? 'wallshelf' : kind;
-    const p = ['tv', 'ac', 'plant', 'lamp', 'rack', 'dryrack'].includes(kind) ? null : pickProduct(pk, {});
+    const p = ['tv', 'ac', 'plant', 'lamp', 'rack', 'dryrack', 'shelf3'].includes(kind) ? null : pickProduct(pk, {});
     const [w, d, h] = opts.size || (p ? [p.w, p.d, p.h] : (ITEM_FALLBACK[kind] || FALLBACK[kind] || [60, 40, 60]));
     const z = HANG_Z[name] ? Math.max(0, Math.min(HANG_Z[name], H - h - 10)) : 0;
     return { id: id++, name, w, d, h, z, x: 0, y: 0, rot: 0, ...(p ? { pid: p.url } : {}) };
