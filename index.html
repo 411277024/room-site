@@ -469,6 +469,29 @@
   </div>
 </div>
 
+<div class="modal" id="plCheck" role="dialog" aria-modal="true" aria-labelledby="h-plcheck" hidden>
+  <div class="modal-card pl-check">
+    <button class="modal-x" id="plCheckClose" aria-label="關閉">×</button>
+    <h2 id="h-plcheck">AI 看到的擺設，對嗎？</h2>
+    <p class="modal-lead">AI 看照片常搞錯左右、方向。對著照片看一下，錯的直接改（約 10 秒），右邊的小平面圖會跟著變；按「照這樣排 3D」才會排。</p>
+    <div class="pl-check-grid">
+      <div class="pl-check-side">
+        <img id="plCheckImg" alt="你的照片">
+        <p class="dim">左牆＝照片左邊的牆、後牆＝正對鏡頭的牆、前牆＝你拍照時背後的牆</p>
+        <canvas id="plCheckMap" aria-label="照清單畫的小平面圖"></canvas>
+      </div>
+      <div>
+        <div id="plCheckBody"></div>
+        <p class="dim" id="plCheckObs"></p>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="plCheckOk">照這樣排 3D →</button>
+      <button class="link-btn" id="plCheckCancel">取消</button>
+    </div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="js/util.js"></script>

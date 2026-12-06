@@ -772,3 +772,21 @@ body.modal-open { overflow: hidden; }
 /* 「實際上沒問題」按鈕 */
 .ok-btn { display: inline-block; margin: 2px 0 6px 18px; font-size: 13px; }
 .tag3d .ok-btn { margin: 4px 0 0; pointer-events: auto; }
+
+/* AI 讀照片後的確認清單 */
+.pl-check { width: min(1040px, 100%); }
+.pl-check h2 { font-size: 30px; }
+.pl-check-grid { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.pl-check-side img { width: 100%; display: block; border: 1px solid var(--line, #ddd); }
+.pl-check-side p { font-size: 12px; margin: 6px 0 10px; }
+.pl-check-side canvas { max-width: 100%; display: block; margin: 0 auto; }
+.pl-room { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 12px; font-size: 14px; }
+.pl-check .pl-room input[type=number] { width: 80px; display: inline-block; padding: 4px 6px; }
+.pl-check .pl-room label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.pl-rows { list-style: none; margin: 0; padding: 0; }
+.pl-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line, #e5e0d8); font-size: 14px; }
+.pl-check .pl-rows select { width: auto; flex: 0 1 auto; padding: 4px 6px; font: inherit; max-width: 100%; }
+.pl-del { margin-left: auto; border: 0; background: none; color: var(--ink-soft); font-size: 16px; cursor: pointer; padding: 2px 8px; }
+.pl-del:hover { color: var(--alert); }
+.pl-add { display: flex; flex-wrap: wrap; gap: 16px; margin: 10px 0 0; }
+@media (max-width: 760px) { .pl-check-grid { grid-template-columns: 1fr; } .pl-check h2 { font-size: 24px; } }

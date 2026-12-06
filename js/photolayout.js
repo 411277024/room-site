@@ -3,9 +3,9 @@
    照這個排出 3D 房間，再把要加的東西放進去。位置是推測的，使用者可以直接拖。 */
 // 拍照的角度 → 平面圖的牆：正對鏡頭的牆＝上面，鏡頭背後＝下面
 const PL_WALL = { back: 'top', front: 'bottom', left: 'left', right: 'right' };
-const PL_KINDS = ['bed', 'wardrobe', 'rack', 'sofa', 'bookshelf', 'desk', 'table', 'tvstand', 'cabinet', 'coffee', 'nightstand', 'drawer', 'chair', 'armchair', 'rug'];
-// 吊衣架：型錄裡沒有，用常見尺寸
-const PL_SIZE = { rack: [90, 45, 160] }, PL_NAME = { rack: '吊衣架' };
+const PL_KINDS = ['bed', 'wardrobe', 'rack', 'fridge', 'sofa', 'bookshelf', 'desk', 'table', 'tvstand', 'cabinet', 'coffee', 'nightstand', 'drawer', 'chair', 'armchair', 'rug'];
+// 吊衣架、小冰箱：型錄裡沒有，用常見尺寸
+const PL_SIZE = { rack: [90, 45, 160], fridge: [48, 50, 85] }, PL_NAME = { rack: '吊衣架', fridge: '小冰箱' };
 const plClamp = (v, lo, hi, def) => (Number.isFinite(+v) && +v > 0 ? Math.min(hi, Math.max(lo, +v)) : def);
 const plR5 = v => Math.round(v / 5) * 5;
 
@@ -73,7 +73,7 @@ function applyPhotoLayout(lay) {
   for (const o of list) {
     const kind = o.kind;
     const lo = Math.min(o.aw, o.ah), hi = Math.max(o.aw, o.ah);
-    const p = kind === 'rack' ? null : plPick(kind, lo, hi);
+    const p = PL_SIZE[kind] ? null : plPick(kind, lo, hi);
     const [w, d, h] = p ? [p.w, p.d, p.h] : PL_SIZE[kind] || FALLBACK[kind];
     const name = kind === 'bed' ? (w >= 140 ? '雙人床' : '單人床') : PL_NAME[kind] || ZH_NAME[kind];
     // 照片裡本來就有的家具：不用買（購物清單不會出現）
@@ -106,13 +106,28 @@ function applyPhotoLayout(lay) {
       // 方向不同、離開原本靠的牆都扣很多分：照片裡的家具方向盡量不動
       const touch = (r, wl) => ({ top: r.y <= 0.5, bottom: r.y + r.h >= L - 0.5, left: r.x <= 0.5, right: r.x + r.w >= W - 0.5 }[wl]);
       const dist = c => { const r = rectOf(c.t); return Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy) + (c.t.rot === f.rot ? 0 : 120) + walls.filter(wl => !touch(r, wl)).length * 80; };
-      const cands = spotCandidates(f, kind === 'rack' ? 'cabinet' : kind, placed, rand, true).sort((a, b) => dist(a) - dist(b));
+      const cands = spotCandidates(f, PL_SIZE[kind] ? 'cabinet' : kind, placed, rand, true).sort((a, b) => dist(a) - dist(b));
       t = cands[0]?.t || null;
     }
     if (t) placed.push({ ...t, _kind: kind }); else missing.push(name);
   }
+  // 椅子：照片裡通常就在書桌前，AI 給的位置常常偏掉 → 放到最近的書桌正前方（放得下才搬）
+  for (const c of placed.filter(q => q._kind === 'chair')) {
+    const desks = placed.filter(q => q._kind === 'desk' || q._kind === 'table');
+    if (!desks.length) continue;
+    const cc = centerOf(rectOf(c));
+    const dk = desks.sort((a, b) => { const A = centerOf(rectOf(a)), B = centerOf(rectOf(b)); return Math.hypot(A.x - cc.x, A.y - cc.y) - Math.hypot(B.x - cc.x, B.y - cc.y); })[0];
+    if (placed.some(q => q._kind === 'chair' && q !== c && q._atDesk === dk.id)) continue;
+    const r = rectOf(dk), dir = frontDir(dk), rot = dir.x ? 1 : 0, ew = rot ? c.d : c.w, eh = rot ? c.w : c.d;
+    const x = dir.x ? (dir.x > 0 ? r.x + r.w + 2 : r.x - ew - 2) : r.x + r.w / 2 - ew / 2;
+    const y = dir.y ? (dir.y > 0 ? r.y + r.h + 2 : r.y - eh - 2) : r.y + r.h / 2 - eh / 2;
+    const t = { ...c, rot, x: Math.round(x), y: Math.round(y) };
+    if (t.x < 0 || t.y < 0 || t.x + ew > W || t.y + eh > L) continue;
+    if (placed.some(q => q !== c && q._kind !== 'rug' && collide(t, q)) || S.doors.some(dd => blocksDoor(t, dd))) continue;
+    Object.assign(c, { rot: t.rot, x: t.x, y: t.y, _atDesk: dk.id });
+  }
   nextId = Math.max(nextId, id);
-  S.furn = placed.map(({ _kind, ...f }) => f);
+  S.furn = placed.map(({ _kind, _atDesk, ...f }) => f);
 
   roomTypeId = type; renderRoomTypes();
   renderOpenings(); renderPresets(); updateRoomBadge();
@@ -177,9 +192,25 @@ async function readPhotoLayout() {
   return first;
 }
 // 讀照片（同一張只讀一次）並照它排 3D
+// AI 讀的結果先給使用者確認（靠哪面牆、床頭朝哪），按「照這樣排」才排；取消就丟出 cancel
 async function layoutFromPhoto() {
-  if (!photo.layout) photo.layout = await readPhotoLayout();
+  if (!photo.layout) {
+    if (!photo.rawLayout) photo.rawLayout = await readPhotoLayout();     // 同一張照片只叫一次 AI
+    const ok = await plConfirm(photo.rawLayout);
+    if (!ok) { const e = new Error('取消了'); e.cancel = true; throw e; }
+    photo.layout = ok;
+  }
   return applyPhotoLayout(photo.layout);
+}
+// 排好之後發現不對：重開確認清單（不用再叫 AI）
+async function recheckPhotoLayout() {
+  if (!photo?.layout) return;
+  const ok = await plConfirm(photo.layout); if (!ok) return;
+  photo.layout = ok;
+  applyPhotoLayout(ok);
+  const need = $('#needText')?.value; if (need) runPendingNeeds(need);
+  if (typeof Room3D !== 'undefined' && Room3D?.ok) setTimeout(() => { Room3D.resize(); Room3D.setPose(Room3D.frontPose()); }, 80);
+  toast('照你改的重新排好了');
 }
 // 規劃擺放頁上方的說明：這是推測的，請確認
 function showPhotoNote(html) {
@@ -218,10 +249,11 @@ async function photoToPlan(text, btn) {
     showPhotoRef();
     toast('照照片排好了，左上角有你的照片可以對照');
     if (typeof Room3D !== 'undefined' && Room3D?.ok) setTimeout(() => { Room3D.resize(); Room3D.setPose(Room3D.frontPose()); }, 80);
-    showPhotoNote(`這是照照片推測的擺法（3D 已經轉到跟照片差不多的角度）（放了 ${count} 件照片裡的家具，標成「照片裡有」，不會出現在購物清單）。`
-      + `<b>請確認房間尺寸</b>（上面「換房間類型」可以改），位置不對可以直接拖。${missing.length ? `放不下：${esc(missing.join('、'))}。` : ''}`
+    showPhotoNote(`照你確認的擺法排好了（3D 已經轉到跟照片差不多的角度；${count} 件照片裡的家具標成「照片裡有」，不會出現在購物清單）。`
+      + `位置差一點可以直接拖。${missing.length ? `放不下：${esc(missing.join('、'))}。` : ''}<button class="link-btn" type="button" data-recheck>擺錯了？改靠哪面牆</button>`
       + (countIssues(analyze()) ? '標紅的地方可能是房間尺寸估得不準，先改尺寸再拖一下就好。' : ''));
   } catch (e) {
+    if (e.cancel) return;
     goPlan(); showPhotoRef();
     showPhotoNote(`看不出照片裡的擺設（${esc(e.message)}），3D 先用一般的房間；左上角放了你的照片，可以對照著拖。`);
   } finally {
@@ -239,5 +271,190 @@ function bindPhotoLayout() {
   $('#photoRefSize').onclick = () => { const big = $('#photoRef').classList.toggle('is-big'); $('#photoRefSize').textContent = big ? '縮小' : '放大'; };
   $('#photoRefClose').onclick = () => { $('#photoRef').hidden = true; };
   $('#camPhoto').onclick = () => { if (typeof Room3D !== 'undefined' && Room3D?.ok) Room3D.setPose(Room3D.frontPose()); $('#photoRef').hidden = !photo; };
-  $('#photoLayoutNote').addEventListener('click', e => { if (e.target.closest('[data-close-note]')) $('#photoLayoutNote').hidden = true; });
+  $('#photoLayoutNote').addEventListener('click', e => {
+    if (e.target.closest('[data-close-note]')) $('#photoLayoutNote').hidden = true;
+    if (e.target.closest('[data-recheck]')) recheckPhotoLayout();
+  });
+  $('#plCheckBody').addEventListener('change', plcChange);
+  $('#plCheckBody').addEventListener('click', plcClick);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && PLC?.resolve) PLC.resolve(null); });
+}
+
+/* ---------- AI 讀完照片：先讓使用者確認每件東西靠哪面牆，再排 3D ----------
+   AI 看斜角、廣角的照片常常搞錯左右和方向；讓使用者花 10 秒改，比多叫幾次 AI 準又省用量。 */
+const PL_ZH = { bed: '床', wardrobe: '衣櫃', rack: '吊衣架', fridge: '小冰箱', desk: '書桌', chair: '椅子', drawer: '抽屜櫃', cabinet: '收納櫃', bookshelf: '書櫃',
+  nightstand: '床頭櫃', sofa: '沙發', armchair: '單人沙發', tvstand: '電視櫃', table: '桌子', coffee: '茶几', rug: '地毯' };
+const PL_WALL_ZH = { back: '後牆（正對鏡頭）', left: '左牆', right: '右牆', front: '前牆（拍照的人背後）', none: '不靠牆（在中間）' };
+const plSide = w => w === 'left' || w === 'right';
+const plSegs = w => (plSide(w) ? [[0.2, '靠拍照的人那頭'], [0.5, '中段'], [0.8, '靠裡面那頭']] : [[0.2, '左段'], [0.5, '中段'], [0.8, '右段']]);
+const plSeg3 = v => (v < 0.37 ? 0.2 : v > 0.63 ? 0.8 : 0.5);
+const plFr = v => (v !== null && v !== '' && Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : 0.5);
+let PLC = null;
+
+// AI 的一件家具 → 清單的一列（靠哪面牆、在那面牆的哪一段、床頭朝哪）
+function plRowOf(o) {
+  const x1 = plFr(o.x1), x2 = plFr(o.x2), y1 = plFr(o.y1), y2 = plFr(o.y2), cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+  const T = (Array.isArray(o.touches) ? o.touches : []).filter(w => PL_WALL[w]);
+  const r = { cat: 'f', type: o.type, orig: o };
+  if (o.type === 'bed') {
+    r.head = PL_WALL[o.headWall] ? o.headWall : (o.long === 'x' ? (cx < 0.5 ? 'left' : 'right') : 'back');
+    r.side = T.find(w => w !== r.head && plSide(w) !== plSide(r.head)) || 'none';
+    r.seg = plSeg3(plSide(r.head) ? cy : cx);
+  } else {
+    r.wall = !T.length ? 'none' : T.length === 1 ? T[0]
+      : (T.find(w => (o.long === 'y') === plSide(w)) || T[0]);
+    r.seg = plSeg3(plSide(r.wall) ? cy : cx);
+  }
+  r.init = plKey(r);
+  return r;
+}
+const plKey = r => JSON.stringify([r.type, r.wall, r.seg, r.head, r.side]);
+function plOpenRow(o, kind) {
+  const r = { cat: 'o', kind, wall: ['back', 'left', 'right', 'front'].includes(o.wall) ? o.wall : 'front', seg: plSeg3(plFr(o.pos)), orig: o };
+  r.init = JSON.stringify([r.kind, r.wall, r.seg]);
+  return r;
+}
+
+// 清單的一列 → 給 applyPhotoLayout 的家具（沒改過的照 AI 原本畫的，改過的照選的牆重算）
+function plObjOf(r) {
+  if (r.orig && plKey(r) === r.init) return r.orig;
+  const { W, L, W0, L0 } = PLC, o = r.orig;
+  let a, b;
+  if (o && o.type === r.type) { a = Math.abs(plFr(o.x2) - plFr(o.x1)) * W0; b = Math.abs(plFr(o.y2) - plFr(o.y1)) * L0; }
+  if (!(a > 20 && b > 20)) { const s = PL_SIZE[r.type] || FALLBACK[r.type] || [80, 50]; a = s[0]; b = s[1]; }
+  const long = Math.min(Math.max(a, b), Math.max(W, L) - 10), short = Math.min(a, b);
+  let sx, sy, cx, cy;
+  const out = { type: r.type };
+  const at = (w, s) => {           // 貼 w 那面牆、在那面牆的 s 段
+    if (w === 'left') cx = sx / 2; else if (w === 'right') cx = W - sx / 2;
+    else if (w === 'back') cy = L - sy / 2; else if (w === 'front') cy = sy / 2;
+    if (s !== undefined) { if (plSide(w)) cy = s * L; else cx = s * W; }
+  };
+  if (r.type === 'bed') {
+    const alongY = !plSide(r.head);
+    sx = alongY ? short : long; sy = alongY ? long : short;
+    cx = W / 2; cy = L / 2;
+    at(r.head, r.seg);
+    if (r.side !== 'none') at(r.side);
+    Object.assign(out, { touches: [r.head, ...(r.side !== 'none' ? [r.side] : [])], long: alongY ? 'y' : 'x', headWall: r.head });
+  } else if (r.wall === 'none') {
+    const lx = o ? o.long === 'x' || (o.long !== 'y' && a >= b) : true;
+    sx = lx ? long : short; sy = lx ? short : long;
+    cx = o ? (plFr(o.x1) + plFr(o.x2)) / 2 * W : W / 2; cy = o ? (plFr(o.y1) + plFr(o.y2)) / 2 * L : L / 2;
+    Object.assign(out, { touches: [], long: lx ? 'x' : 'y' });
+  } else {
+    sx = plSide(r.wall) ? short : long; sy = plSide(r.wall) ? long : short;
+    at(r.wall, r.seg);
+    Object.assign(out, { touches: [r.wall], long: plSide(r.wall) ? 'y' : 'x' });
+  }
+  cx = Math.min(W - sx / 2, Math.max(sx / 2, cx)); cy = Math.min(L - sy / 2, Math.max(sy / 2, cy));
+  return Object.assign(out, { x1: (cx - sx / 2) / W, x2: (cx + sx / 2) / W, y1: (cy - sy / 2) / L, y2: (cy + sy / 2) / L });
+}
+function plcBuild() {
+  const rows = PLC.rows;
+  const open = k => rows.filter(r => r.cat === 'o' && r.kind === k)
+    .map(r => (r.orig && JSON.stringify([r.kind, r.wall, r.seg]) === r.init ? r.orig : { wall: r.wall, pos: r.seg, widthCm: r.orig?.widthCm || (k === 'door' ? 80 : 120) }));
+  return { ...PLC.lay, roomWidthCm: PLC.W, roomLengthCm: PLC.L, hasOwnBathroom: PLC.bath, confirmed: true,
+    furniture: rows.filter(r => r.cat === 'f').map(plObjOf), windows: open('window'), doors: open('door') };
+}
+
+// 小平面圖：上＝後牆（正對鏡頭），下＝拍照的人
+function plcPreview() {
+  const lay = plcBuild(), c = $('#plCheckMap'), g = c.getContext('2d');
+  const W = lay.roomWidthCm, L = lay.roomLengthCm, k = Math.min(260 / W, 260 / L), pad = 26;
+  c.width = Math.round(W * k + pad * 2); c.height = Math.round(L * k + pad * 2 + 16);
+  const css = getComputedStyle(document.body), ink = css.getPropertyValue('--ink').trim() || '#222';
+  g.clearRect(0, 0, c.width, c.height);
+  const X = v => pad + v * W * k, Y = v => pad + (1 - v) * L * k;
+  g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(pad, pad, W * k, L * k);
+  g.font = '12px sans-serif'; g.textAlign = 'center'; g.fillStyle = ink;
+  g.fillText('後牆（正對鏡頭）', c.width / 2, pad - 8);
+  g.fillText('📷 你拍照的地方', c.width / 2, pad + L * k + 18);
+  const mark = (o, color) => {
+    const p = plFr(o.pos), w = Math.min(180, +o.widthCm || 90) * k; g.fillStyle = color;
+    if (o.wall === 'back') g.fillRect(X(p) - w / 2, pad - 4, w, 8);
+    else if (o.wall === 'front') g.fillRect(X(p) - w / 2, pad + L * k - 4, w, 8);
+    else if (o.wall === 'left') g.fillRect(pad - 4, Y(p) - w / 2, 8, w);
+    else if (o.wall === 'right') g.fillRect(pad + W * k - 4, Y(p) - w / 2, 8, w);
+  };
+  lay.windows.forEach(o => mark(o, '#3a8dde')); lay.doors.forEach(o => mark(o, '#c0392b'));
+  lay.furniture.filter(o => o.type !== 'chair').forEach(o => {
+    const x1 = Math.min(plFr(o.x1), plFr(o.x2)), x2 = Math.max(plFr(o.x1), plFr(o.x2)), y1 = Math.min(plFr(o.y1), plFr(o.y2)), y2 = Math.max(plFr(o.y1), plFr(o.y2));
+    g.fillStyle = 'rgba(200,150,100,.35)'; g.strokeStyle = '#8a5a36'; g.lineWidth = 1.5;
+    g.fillRect(X(x1), Y(y2), (x2 - x1) * W * k, (y2 - y1) * L * k); g.strokeRect(X(x1), Y(y2), (x2 - x1) * W * k, (y2 - y1) * L * k);
+    if (o.type === 'bed' && o.headWall) {
+      g.lineWidth = 5; g.beginPath(); const h = o.headWall;
+      if (h === 'back') { g.moveTo(X(x1), Y(y2)); g.lineTo(X(x2), Y(y2)); } else if (h === 'front') { g.moveTo(X(x1), Y(y1)); g.lineTo(X(x2), Y(y1)); }
+      else if (h === 'left') { g.moveTo(X(x1), Y(y2)); g.lineTo(X(x1), Y(y1)); } else { g.moveTo(X(x2), Y(y2)); g.lineTo(X(x2), Y(y1)); }
+      g.stroke();
+    }
+    g.fillStyle = ink; g.fillText(PL_ZH[o.type] || o.type, X((x1 + x2) / 2), Y((y1 + y2) / 2) + 4);
+  });
+}
+
+function plcRender() {
+  const sel = (i, key, opts, val) => `<select data-i="${i}" data-k="${key}">${opts.map(([v, t]) => `<option value="${v}"${String(v) === String(val) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+  const w4 = ['back', 'left', 'right', 'front'].map(w => [w, PL_WALL_ZH[w]]);
+  const types = Object.entries(PL_ZH);
+  const del = i => `<button type="button" class="pl-del" data-del="${i}" aria-label="刪掉這列" title="照片裡沒有這個">✕</button>`;
+  const rows = PLC.rows.map((r, i) => {
+    if (r.cat === 'o') return `<li>${sel(i, 'kind', [['window', '窗戶'], ['door', '門']], r.kind)} 在 ${sel(i, 'wall', w4, r.wall)} 的 ${sel(i, 'seg', plSegs(r.wall), r.seg)}${del(i)}</li>`;
+    const t = sel(i, 'type', types, r.type);
+    if (r.type === 'bed') {
+      const sides = [['none', '不靠牆'], ...w4.filter(([w]) => plSide(w) !== plSide(r.head))];
+      return `<li>${t} 床頭靠 ${sel(i, 'head', w4, r.head)} 的 ${sel(i, 'seg', plSegs(r.head), r.seg)}，長邊靠 ${sel(i, 'side', sides, r.side)}${del(i)}</li>`;
+    }
+    if (r.type === 'chair') return `<li>${t} <span class="dim">會放在書桌前面</span>${del(i)}</li>`;
+    return `<li>${t} 靠 ${sel(i, 'wall', [...w4, ['none', PL_WALL_ZH.none]], r.wall)}${r.wall === 'none' ? '' : ` 的 ${sel(i, 'seg', plSegs(r.wall), r.seg)}`}${del(i)}</li>`;
+  }).join('');
+  $('#plCheckBody').innerHTML = `
+    <div class="pl-room">
+      <label>寬（左牆到右牆）<input type="number" data-room="W" min="150" max="800" step="10" value="${PLC.W}"> cm</label>
+      <label>深（你到後牆）<input type="number" data-room="L" min="150" max="800" step="10" value="${PLC.L}"> cm</label>
+      <label class="check"><input type="checkbox" data-room="bath"${PLC.bath ? ' checked' : ''}>有自己的浴室（套房）</label>
+    </div>
+    <ul class="pl-rows">${rows}</ul>
+    <p class="pl-add"><button type="button" class="link-btn" data-add="f">＋ 加一件家具</button><button type="button" class="link-btn" data-add="window">＋ 加窗戶</button><button type="button" class="link-btn" data-add="door">＋ 加門</button></p>`;
+  plcPreview();
+}
+function plcChange(e) {
+  const t = e.target;
+  if (t.dataset.room) {
+    if (t.dataset.room === 'bath') PLC.bath = t.checked;
+    else PLC[t.dataset.room] = plClamp(t.value, 150, 800, PLC[t.dataset.room]);
+    return plcPreview();
+  }
+  const r = PLC.rows[+t.dataset.i]; if (!r) return;
+  const k = t.dataset.k, v = k === 'seg' ? +t.value : t.value;
+  r[k] = v;
+  if (k === 'type' && v === 'bed' && !r.head) { r.head = 'back'; r.side = 'none'; }
+  if (k === 'type' && v !== 'bed' && !r.wall) r.wall = r.head || 'left';
+  if (k === 'head' && r.side !== 'none' && plSide(r.side) === plSide(v)) r.side = 'none';
+  plcRender();
+}
+function plcClick(e) {
+  const d = e.target.closest('[data-del]'), a = e.target.closest('[data-add]');
+  if (d) { PLC.rows.splice(+d.dataset.del, 1); plcRender(); }
+  if (a) {
+    const k = a.dataset.add;
+    PLC.rows.push(k === 'f' ? { cat: 'f', type: 'cabinet', wall: 'left', seg: 0.5, orig: null, init: '' } : { cat: 'o', kind: k, wall: 'back', seg: 0.5, orig: null, init: '' });
+    plcRender();
+  }
+}
+// 打開確認清單；按「照這樣排」回傳改好的 layout，取消回傳 null
+function plConfirm(lay) {
+  const fl = (Array.isArray(lay.furniture) ? lay.furniture : []).filter(o => PL_KINDS.includes(o.type)).slice(0, 14);
+  const W0 = plR5(plClamp(lay.roomWidthCm, 150, 800, 300)), L0 = plR5(plClamp(lay.roomLengthCm, 150, 800, 350));
+  PLC = { lay, W: W0, L: L0, W0, L0, bath: !!lay.hasOwnBathroom,
+    rows: [...fl.map(plRowOf), ...(lay.windows || []).slice(0, 3).map(o => plOpenRow(o, 'window')), ...(lay.doors || []).slice(0, 3).map(o => plOpenRow(o, 'door'))] };
+  $('#plCheckImg').src = `data:image/jpeg;base64,${photo.b64}`;
+  $('#plCheckObs').textContent = lay.observations && lay.observations !== 'x' ? `AI 的描述：${String(lay.observations).slice(0, 400)}` : '';
+  plcRender();
+  const m = $('#plCheck'); m.hidden = false; document.body.classList.add('modal-open');
+  return new Promise(resolve => {
+    const done = v => { m.hidden = true; document.body.classList.remove('modal-open'); PLC.resolve = null; resolve(v); };
+    PLC.resolve = done;
+    $('#plCheckOk').onclick = () => done(plcBuild());
+    $('#plCheckCancel').onclick = $('#plCheckClose').onclick = () => done(null);
+  });
 }
