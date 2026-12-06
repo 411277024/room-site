@@ -165,6 +165,10 @@ async function updateModeUI() {
       : isPhotoPlan()
         ? `<b>照你的照片改</b>：照片裡的家具不動，只把新加的 ${S.furn.filter(f => !f.photo && !f.fixed).length} 件畫進照片，看起來會跟原本的照片一樣真實。${n ? `<br><span class="bad">3D 還有 ${n} 個問題</span>，實際上沒問題的話，可以在「規劃擺放」按「實際上沒問題」。` : ''}`
         : `<b>${S.furn.length} 件家具</b>，${n ? `<span class="bad">還有 ${n} 個問題沒解決</span>，生成前建議先修好。` : '檢查都通過了。'}<br><span class="dim">用「規劃擺放」3D 裡目前的角度拍照。</span>`;
+    // 照 3D 擺法生成、又有照片（例如用「幫我排」整間重排過）：3D 縮圖下面也放原本的房間照片對照
+    const showPhoto = !!photo && S.furn.length && !photoEdit();
+    $('#planPhoto').hidden = !showPhoto;
+    if (showPhoto) $('#planPhotoImg').src = `data:image/jpeg;base64,${photo.b64}`;
     planShot = S.furn.length ? await takePlanShot() : null;
     // 縮圖：顯示會拿去生成的那個角度
     const thumb = $('#planThumb'), tg = thumb.getContext('2d');

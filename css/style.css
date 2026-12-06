@@ -803,3 +803,8 @@ body.modal-open { overflow: hidden; }
 .kit-cost { white-space: nowrap; }
 .kit-item.is-off > *, .shop-table tr.is-off td:not(:first-child) { opacity: .45; }
 .shop-table td input[data-buy] { width: 18px; height: 18px; }
+
+.plan-thumbs { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.plan-thumbs figure { margin: 0; width: 180px; }
+.plan-thumbs img { width: 180px; height: 135px; object-fit: cover; display: block; border-radius: var(--radius-s); }
+.plan-thumbs figcaption { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }

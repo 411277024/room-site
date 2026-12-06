@@ -285,7 +285,10 @@
           <div id="photoStep">
             <h2 class="step-title"><span></span><span id="photoStepTitle">上傳房間照片</span></h2>
             <div class="plan-source" id="planSource" hidden>
-              <canvas id="planThumb" width="180" height="135" aria-label="會拿去生成的 3D 角度"></canvas>
+              <div class="plan-thumbs">
+                <canvas id="planThumb" width="180" height="135" aria-label="會拿去生成的 3D 角度"></canvas>
+                <figure id="planPhoto" hidden><img id="planPhotoImg" alt="原本的房間照片"><figcaption>原本的房間</figcaption></figure>
+              </div>
               <div>
                 <p id="planSourceText"></p>
                 <button class="ghost-btn" data-view-link="plan">回到規劃擺放修改</button>
