@@ -109,7 +109,7 @@ function floorRug(k) {
   const rug = (typeof CATALOG !== 'undefined' ? CATALOG.items : []).filter(p => p.kind === 'rug' && Math.min(p.w, p.d) >= 120).sort((a, b) => a.price - b.price)[0];
   // 地毯沒有木紋，各風格另外挑地毯的顏色
   const [zh, en] = [['自然色或米色', 'natural beige'], ['白灰色', 'white and light grey'], ['奶油色', 'cream'], ['深灰或炭色', 'charcoal'], ['淺灰素面', 'plain light grey'], ['咖啡色或芥末黃幾何圖案', 'brown and mustard geometric']][styleIdx] || ['淺色', 'light'];
-  return { zh: '地板換色（先用地毯）', how: `地板貼的預算不夠，先用一張大地毯蓋住床邊和走動的地方，顏色挑${zh}；之後有預算再貼地板`,
+  return { zh: '地板換色（先用地毯）', how: `比較便宜的做法：先用一張大地毯蓋住床邊和走動的地方，顏色挑${zh}；之後有預算再貼地板`,
     p: rug, n: 1, cost: rug ? rug.price : 800, est: rug ? null : [500, 1200], q: `大地毯 ${zh.split('或')[0]}`,
     en: `a large ${en} rug covering most of the visible floor (the floor itself unchanged)`, rugAlt: true };
 }
@@ -127,6 +127,19 @@ function kitPlan(budget) {
   }
   return { now, later, total };
 }
+// 使用者勾的：key＝項目名稱，沒記錄的用預設（全勾，「先用地毯」不勾）
+const KIT_SEL = new Map();
+function kitOptions() {
+  const all = kitItems(), out = [];
+  for (const k of all) { out.push(k); if (k.floor) out.push(floorRug(k)); }      // 地板換色旁邊多一個便宜的「先用地毯蓋」
+  return out;
+}
+const kitOn = k => (KIT_SEL.has(k.zh) ? KIT_SEL.get(k.zh) : !k.rugAlt);
+// 勾起來的：生成圖、總價都照這份
+function kitChosen() {
+  const opts = kitOptions(), now = opts.filter(kitOn);
+  return { opts, now, total: now.reduce((t, k) => t + k.cost, 0), all: opts.filter(k => !k.rugAlt).reduce((t, k) => t + k.cost, 0) };
+}
 // 光線：維持跟照片一樣（亮度、曝光、陰影、窗外光線、時間）；清單有「燈泡換色溫」才准改光的顏色
 function lightRule(now) {
   const bulb = now.find(k => k.bulb), chosen = typeof DECOR_SEL !== 'undefined' && DECOR_SEL.light;
@@ -141,7 +154,7 @@ function lightRule(now) {
 function kitPrompt() {
   const photoPlan = typeof isPhotoPlan === 'function' && isPhotoPlan();
   if ((modeId === 'plan' && !photoPlan) || !$('#kitWrap') || $('#kitWrap').hidden) return '';
-  const { now } = kitPlan(+($('#photoBudget')?.value || 0));
+  const { now } = kitChosen();
   // 照片排的 3D：新家具另外列了，這裡只管照片裡原本的家具
   if (photoPlan) return now.length ? `For the furniture and room already in the photo, make ONLY these renter-friendly changes, which are exactly what the user will buy: ${now.map(k => k.en).join('; ')}. Existing furniture may only change colour where this list says so, and keeps its exact shape and construction. The new furniture listed above is the only furniture added. ${lightRule(now)}` : lightRule(now);
   return now.length ? `Make ONLY these renter-friendly changes, which are exactly what the user will buy: ${now.map(k => k.en).join('; ')}. Everything not on this list must stay as in the photo: do not replace any furniture with a different model, do not add new furniture, appliances or TVs, and keep every piece's exact shape and construction; furniture may only change colour where this list says so. The style description above only sets colours and mood; do not add its signature items unless they are on this list. ${lightRule(now)}` : lightRule(now);
@@ -152,20 +165,42 @@ function renderKit() {
   wrap.hidden = modeId === 'plan' && !photoPlan;      // 效果圖頁：3D 是照照片排的，才列「原本的家具怎麼換」
   if (wrap.hidden) return;
   const budget = +($('#photoBudget').value || 0), st = STYLES[styleIdx];
-  const { now, later, total } = kitPlan(budget);
-  const line = k => `<li><b>${k.zh}</b>：${k.how}<br>${k.p
+  const { opts, now, total, all } = kitChosen();
+  const line = (k, i) => `<li class="kit-item${kitOn(k) ? '' : ' is-off'}"><label class="kit-check"><input type="checkbox" data-kit="${i}"${kitOn(k) ? ' checked' : ''}>
+      <span><b>${k.zh}</b>：${k.how}　<b class="kit-cost">${k.p ? money(k.cost) : `約 ${money(k.cost)}`}</b></span></label>
+    <div class="kit-buy">${k.p
     ? `<span class="dim">IKEA 參考款（顏色照上面挑）：</span><a href="${k.p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(k.p.series)}</b> ${esc(k.p.desc)}</a> ${money(k.p.price)}${k.n > 1 ? ` ×${k.n}` : ''}`
-    : `估價 ${money(k.est[0])}–${money(k.est[1])}（預算用 ${money(k.cost)} 算）　<a href="${KIT_SHOP(k.q)}" target="_blank" rel="noopener noreferrer">找商品</a>`}${k.rugAlt ? `　<a href="https://shopee.tw/search?keyword=${encodeURIComponent(k.q)}&order=asc&sortBy=price" target="_blank" rel="noopener noreferrer">蝦皮找便宜的大地毯</a>` : ''}</li>`;
+    : `估價 ${money(k.est[0])}–${money(k.est[1])}（用中間值 ${money(k.cost)} 算）　<a href="${KIT_SHOP(k.q)}" target="_blank" rel="noopener noreferrer">找商品</a>`}${k.rugAlt ? `　<a href="https://shopee.tw/search?keyword=${encodeURIComponent(k.q)}&order=asc&sortBy=price" target="_blank" rel="noopener noreferrer">蝦皮找便宜的大地毯</a>` : ''}</div></li>`;
   $('#kitTitle').textContent = photoPlan ? `🛒 原本的家具不用換：換成「${st.zh}」要買的軟裝、貼皮` : `🛒 照片換成「${st.zh}」要買什麼`;
+  const over = budget && total > budget;
   $('#kitBody').innerHTML = `
     <p class="dim">${photoPlan ? '照片裡（和你標成「本來就有」）的家具不用買，換這幾樣就有新風格；新加的家具在下面另外列。' : '照片裡的家具不動、不用換，換這幾樣最有感，依影響大小排序。'}
-      標「估價」的是網路常見價格，其他是 IKEA 台灣官網的價格。生成改造圖時，AI 也會照這份清單畫。</p>
-    <p class="save-title">${budget ? `預算 ${money(budget)}：先做這 ${now.length} 樣，約 ${money(total)}` : `全部做約 ${money(total)}`}
-      ${budget && total <= budget ? `<span class="ok-line">，還剩 ${money(budget - total)}</span>` : ''}</p>
-    <ol>${now.map(line).join('')}</ol>
-    ${later.length ? `<p class="save-title">之後有預算再補（約 ${money(later.reduce((t, k) => t + k.cost, 0))}）</p><ol>${later.map(line).join('')}</ol>` : ''}
-    ${budget && !now.length ? '<p class="bad">預算連最有感的一樣都不夠；最便宜、最有感的是換寢具和加一盞暖光的燈。</p>' : ''}`;
+      標「估價」的是網路常見價格，其他是 IKEA 台灣官網的價格。<b>想做哪些自己勾</b>，生成改造圖時 AI 只畫勾起來的。</p>
+    <p class="kit-sum">全部做約 <b>${money(all)}</b>　｜　你勾的 ${now.length} 樣：<b class="${over ? 'bad' : ''}">${money(total)}</b>
+      ${budget ? (over ? `<span class="bad">，超過預算 ${money(total - budget)}</span>` : `<span class="ok-line">，在預算內，還剩 ${money(budget - total)}</span>`) : ''}</p>
+    <p class="kit-tools"><button type="button" class="link-btn" data-kit-all="1">全部勾</button><button type="button" class="link-btn" data-kit-all="0">全部取消</button>
+      ${budget ? `<button type="button" class="link-btn" data-kit-budget>照預算幫我勾（從最有感的開始）</button>` : '<span class="dim">填了預算，可以照預算幫你勾</span>'}</p>
+    <ol class="kit-list">${opts.map(line).join('')}</ol>
+    ${opts.some(k => k.rugAlt) ? '<p class="dim">「地板換色（先用地毯）」是比較便宜的替代：跟「地板換色」選一個就好。</p>' : ''}`;
+  if (typeof renderShop === 'function' && !$('#shopWrap')?.hidden) renderShop();      // 下面家具清單的合計會用到
 }
 function bindKit() {
   $('#photoBudget').addEventListener('input', renderKit);
+  $('#kitBody').addEventListener('change', e => {
+    const c = e.target.closest('[data-kit]'); if (!c) return;
+    const opts = kitOptions(), k = opts[+c.dataset.kit]; if (!k) return;
+    KIT_SEL.set(k.zh, c.checked);
+    // 地板貼和大地毯二選一
+    if (c.checked && (k.floor || k.rugAlt)) opts.filter(o => o !== k && (o.floor || o.rugAlt)).forEach(o => KIT_SEL.set(o.zh, false));
+    renderKit();
+  });
+  $('#kitBody').addEventListener('click', e => {
+    const a = e.target.closest('[data-kit-all]'), b = e.target.closest('[data-kit-budget]');
+    if (a) { kitOptions().forEach(k => KIT_SEL.set(k.zh, a.dataset.kitAll === '1' && !k.rugAlt)); renderKit(); }
+    if (b) {
+      const { now } = kitPlan(+($('#photoBudget').value || 0));
+      kitOptions().forEach(k => KIT_SEL.set(k.zh, now.some(n => n.zh === k.zh)));
+      renderKit(); toast(`照預算勾了 ${now.length} 樣，可以再自己改`);
+    }
+  });
 }

@@ -105,18 +105,18 @@ const money = n => 'NT$' + n.toLocaleString('zh-TW');
 /* ---------- 照預算挑商品 ----------
    每件先用最推薦的（尺寸合、風格對）；超過預算就一次換一件：
    挑「省最多錢、又最不傷尺寸和風格」的那件換成便宜一點的，直到預算內或沒得換 */
-function budgetPicks(rows, budget) {
+function budgetPicks(rows, budget, on = rows.map(() => true)) {
   // 換便宜的只考慮放得下的（不比你排的大超過 5 cm），不然便宜了卻放不進房間
   // 尺寸跟你排的差不多的才推薦（樣子不一樣沒關係），不合的不列
   const C = rows.map(({ f }) => matchProducts(f, 99).filter(x => x.sizeOk || x.chosen));
   const idx = C.map(() => 0);
-  const price = (i, j = idx[i]) => (C[i][j]?.p.price || 0) * rows[i].n;
+  const price = (i, j = idx[i]) => (on[i] ? (C[i][j]?.p.price || 0) * rows[i].n : 0);
   const sum = () => C.reduce((t, _, i) => t + price(i), 0);
   let total = sum();
   while (budget && total > budget) {
     let best = null;
     C.forEach((c, i) => {
-      const cur = c[idx[i]]; if (!cur) return;
+      const cur = c[idx[i]]; if (!cur || !on[i]) return;
       c.forEach((x, j) => {
         if (x.p.price >= cur.p.price) return;
         const save = price(i) - price(i, j);
@@ -127,10 +127,13 @@ function budgetPicks(rows, budget) {
     if (!best) break;
     idx[best.i] = best.j; total = sum();
   }
-  const cheapest = C.reduce((t, c, i) => t + (c.length ? Math.min(...c.map(x => x.p.price)) * rows[i].n : 0), 0);
+  const cheapest = C.reduce((t, c, i) => t + (c.length && on[i] ? Math.min(...c.map(x => x.p.price)) * rows[i].n : 0), 0);
   return { C, idx, total, cheapest };
 }
 let SHOP_SHOWN = [];
+// 家具清單：使用者取消勾選的（不想買、之後再說），key＝名稱和尺寸
+const SHOP_OFF = new Set();
+const shopKey = r => [r.f.name, r.f.w, r.f.d, r.f.h].join('|');
 let SHOP_LAST = null;     // 最近一次算的結果（改預算後的提示用）      // 表格每一列實際顯示的商品（套用尺寸用）
 
 function renderShop(A = analyze()) {
@@ -147,12 +150,14 @@ function renderShop(A = analyze()) {
     $('#shopTotal').innerHTML = extra ? `另外要花：約 <b>${money(extra)}</b> 起（見表格上面）${budget ? (extra <= budget ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - extra)}</span>` : `<br><span class="bad">超過預算 ${money(extra - budget)}</span>`) : ''}` : '';
     return;
   }
-  const plan = budgetPicks(rows, budget ? Math.max(0, budget - extra) : 0);
+  const on = rows.map(r => !SHOP_OFF.has(shopKey(r)));
+  const plan = budgetPicks(rows, budget ? Math.max(0, budget - extra) : 0, on);
+  const full = budgetPicks(rows, 0).total;           // 全部買（每件最推薦的）
   const total = plan.total, all = total + extra;
   SHOP_LAST = { rows: rows.length, all, swapped: plan.idx.filter(k => k > 0).length };
   let priced = 0;
   SHOP_SHOWN = [];
-  box.innerHTML = `<thead><tr><th>家具</th><th>數量</th><th>你排的尺寸（寬×深×高）</th><th>推薦的實際商品（IKEA）</th><th>買的時候注意</th><th>想更便宜：其他地方找</th></tr></thead><tbody>` +
+  box.innerHTML = `<thead><tr><th>要買</th><th>家具</th><th>數量</th><th>你排的尺寸（寬×深×高）</th><th>推薦的實際商品（IKEA）</th><th>買的時候注意</th><th>想更便宜：其他地方找</th></tr></thead><tbody>` +
     rows.map(({ f, n, ids }, ri) => {
       const kind = furnKind(f), issue = ids.map(id => A.issues[id]?.[0]).find(Boolean);
       const size = `${f.w}×${f.d}×${f.h} cm${zOf(f) ? `，裝在離地 ${zOf(f)} cm` : ''}`;
@@ -163,7 +168,7 @@ function renderShop(A = analyze()) {
       const picks = cands.length ? [cands[k], k > 0 ? cands[0] : cands[1]].filter(Boolean) : [];
       const labels = [k > 0 ? '<span class="budget-tag">預算內選這個</span>' : '', k > 0 ? '<span class="dim">預算夠的話：</span>' : ''];
       SHOP_SHOWN[ri] = picks;
-      if (picks[0]) priced++;
+      if (picks[0] && on[ri]) priced++;
       const noStyle = picks.length && !picks.some(x => x.styleOk)
         ? `<span class="dim">IKEA 尺寸差不多的沒有「${esc(st.zh)}」的款，樣子不同但放得下：</span>` : '';
       const prod = noStyle + (picks.length ? picks.map(({ p, pw, pd, bigger, styleOk }, pi) => `
@@ -171,7 +176,8 @@ function renderShop(A = analyze()) {
           <a href="${p.url}" target="_blank" rel="noopener noreferrer"><b>${esc(p.series)}</b> ${esc(p.desc)}</a>
           <span class="prod-meta">${money(p.price)}・${pw}×${pd}×${p.h} cm${styleOk ? '・<em>適合這個風格</em>' : ''}${bigger > 5 ? `・比你排的大 ${Math.round(bigger)} cm` : ''}</span>
         </div>`).join('') : '<span class="dim">IKEA 沒有尺寸差不多的，點右邊「蝦皮」找（便宜的排前面）</span>');
-      return `<tr>
+      return `<tr class="${on[ri] ? '' : 'is-off'}">
+        <td class="num"><input type="checkbox" data-buy="${ri}" aria-label="要買${esc(f.name)}"${on[ri] ? ' checked' : ''}></td>
         <td><b>${esc(f.name)}</b>${issue ? `<br><span class="bad">還沒解決：${esc(issue)}</span>` : ''}
           ${S.furn.some(o => o.photo) ? `<br><button class="ghost-btn tiny" data-have="${ri}" title="照片裡沒偵測到、是你自己補畫的現有家具：不用買，只會建議貼皮換色">這件我本來就有</button>` : ''}</td>
         <td class="num">${n}</td>
@@ -189,11 +195,11 @@ function renderShop(A = analyze()) {
   // 還是超過：先不買「不是必需」的（地毯、沙發、床頭櫃…），從貴的開始拿掉，看拿掉哪些就夠
   function dropHint() {
     const ESSENTIAL = new Set(['bed', 'wardrobe', 'desk', 'chair']);
-    const opt = rows.map((r, i) => ({ name: r.f.name, cost: (plan.C[i][plan.idx[i]]?.p.price || 0) * r.n, kind: furnKind(r.f) }))
-      .filter(x => x.cost && !ESSENTIAL.has(x.kind)).sort((a, b) => b.cost - a.cost);
+    const opt = rows.map((r, i) => ({ on: on[i], name: r.f.name, cost: (plan.C[i][plan.idx[i]]?.p.price || 0) * r.n, kind: furnKind(r.f) }))
+      .filter(x => x.on && x.cost && !ESSENTIAL.has(x.kind)).sort((a, b) => b.cost - a.cost);
     let t = all; const drop = [];
     for (const x of opt) { if (t <= budget) break; drop.push(x.name); t -= x.cost; }
-    if (drop.length && t <= budget) return `；先不買 ${drop.map(esc).join('、')}（之後再補），就是 ${money(t)}，在預算內`;
+    if (drop.length && t <= budget) return `；把 ${drop.map(esc).join('、')} 取消勾選（之後再補），就是 ${money(t)}，在預算內`;
     const p = priciest;
     return (drop.length ? `；不是必需的都先不買也還要 ${money(t)}` : '')
       + (p ? `；最貴的是${esc(p.r.f.name)}（${money(p.c.p.price * p.r.n)}），可以考慮換小一點或買二手` : '');
@@ -207,13 +213,13 @@ function renderShop(A = analyze()) {
   const photoPlan = typeof isPhotoPlan === 'function' && isPhotoPlan();
   const ownedLine = owned.length ? `<br><span class="dim">${photoPlan ? '照片裡本來就有（不用買，換色看上面「原本的家具不用換」）' : '房東附的（不用買）'}：${owned.map(esc).join('、')}</span>` : '';
   // 照片排的 3D：上面那區的軟裝、貼皮另外算
-  const kit = photoPlan && typeof kitPlan === 'function' ? kitPlan(+($('#photoBudget')?.value || 0)).total : 0;
-  const kitLine = kit ? `<br>另外，上面「原本的家具不用換」的軟裝、貼皮約 ${money(kit)}，家具＋軟裝合計約 <b>${money(all + kit)}</b>` : '';
+  const kit = photoPlan && typeof kitPlan === 'function' ? kitChosen().total : 0;
+  const kitLine = kit ? `<br>另外，上面「原本的家具不用換」你勾的軟裝、貼皮約 ${money(kit)}，家具＋軟裝合計約 <b>${money(all + kit)}</b>` : '';
   $('#shopTotal').innerHTML = priced
-    ? `${budget ? '照預算挑的總價' : '預估總價（每件選最推薦的）'}：<b>${money(extra ? all : total)}</b>${extra ? `（家具 ${money(total)} ＋ ${photoPlan ? '' : '床包、'}改造約 ${money(extra)} 起，列在表格上面）` : ''}${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
+    ? `全部買約 ${money(full + extra)}　｜　<b>你勾的 ${on.filter(Boolean).length} 件</b>${budget ? '（照預算挑款式）' : ''}：<b>${money(extra ? all : total)}</b>${extra ? `（家具 ${money(total)} ＋ ${photoPlan ? '' : '床包、'}改造約 ${money(extra)} 起，列在表格上面）` : ''}${priced < on.filter(Boolean).length ? `，另有 ${on.filter(Boolean).length - priced} 項 IKEA 沒有尺寸差不多的（用蝦皮找，沒算進去）` : ''}`
       + kitLine + budgetLine + ownedLine
       + (typeof CATALOG !== 'undefined' ? `<br><span class="dim">商品資料抓自 ${esc(CATALOG.source)}（${esc(CATALOG.fetched)}），價格和尺寸會變動，以官網為準。「適合這個風格」是依商品顏色和材質推估的。</span>` : '')
-    : '';
+    : `全部買約 ${money(full + extra)}　｜　${on.some(Boolean) ? '你勾的家具 IKEA 都沒有尺寸差不多的，用右邊蝦皮找' : '你目前沒有勾要買的家具（勾表格左邊的方塊加回來）'}` + kitLine + ownedLine;
 }
 
 /* 套用商品尺寸：把同一列的家具都改成那件商品的寬、深、高 */
@@ -221,7 +227,7 @@ function shopText() {
   const st = STYLES[styleIdx] || STYLES[0], ss = STYLE_SHOP[styleIdx] || STYLE_SHOP[0];
   const { W, L, H } = S.room;
   return [`房間改造購物清單（${st.zh}）`, `房間：寬 ${W} × 長 ${L} cm，天花板 ${H} cm`, `風格建議：${ss.tip}`, '',
-    ...shopRows().map(({ f, n }, i) => {
+    ...shopRows().map((r, i) => [r, i]).filter(([r]) => !SHOP_OFF.has(shopKey(r))).map(([{ f, n }, i]) => {
       const p = SHOP_SHOWN[i]?.[0]?.p;
       return `□ ${f.name} ×${n}：${f.w}×${f.d}×${f.h} cm${zOf(f) ? `（離地 ${zOf(f)} cm）` : ''}${p ? `\n   推薦：IKEA ${p.series} ${p.desc} ${money(p.price)} ${p.url}` : ''}`;
     })].join('\n');
@@ -240,6 +246,12 @@ function bindShop() {
         ? (r.swapped ? `有 ${r.swapped} 件換成便宜款（看綠色「預算內選這個」），總共 ${money(r.all)}，在預算內` : `不用換，最推薦的款式總共 ${money(r.all)}，在預算內`)
         : `尺寸合適的款式裡，能換便宜的 ${r.swapped} 件都換了（綠色標籤），還是 ${money(r.all)}，超過 ${money(r.all - b)}；表格下面有建議先不買哪幾樣`, r.all <= b ? 'budget-msg' : 'bad budget-msg');
     }, 600);
+  });
+  $('#shopTable').addEventListener('change', e => {
+    const c = e.target.closest('[data-buy]'); if (!c) return;
+    const row = shopRows()[+c.dataset.buy]; if (!row) return;
+    if (c.checked) SHOP_OFF.delete(shopKey(row)); else SHOP_OFF.add(shopKey(row));
+    renderShop();
   });
   $('#shopTable').addEventListener('click', e => {
     // 照片裡沒偵測到、自己補畫的現有家具：標成本來就有，不用買（跟照片裡的家具一樣，只建議貼皮換色）

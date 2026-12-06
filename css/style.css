@@ -790,3 +790,16 @@ body.modal-open { overflow: hidden; }
 .pl-del:hover { color: var(--alert); }
 .pl-add { display: flex; flex-wrap: wrap; gap: 16px; margin: 10px 0 0; }
 @media (max-width: 760px) { .pl-check-grid { grid-template-columns: 1fr; } .pl-check h2 { font-size: 24px; } }
+
+/* 自己勾要買哪些 */
+.kit-sum { font-size: 17px; margin: 12px 0 4px; }
+.kit-sum b { font-size: 19px; }
+.kit-tools { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 4px 0 10px; font-size: 14px; }
+.kit-list { padding-left: 1.4em; }
+.kit-item { margin: 0 0 12px; }
+.kit-check { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.kit-check input { width: auto; margin-top: 5px; flex: none; }
+.kit-buy { margin-left: 26px; font-size: 14px; }
+.kit-cost { white-space: nowrap; }
+.kit-item.is-off > *, .shop-table tr.is-off td:not(:first-child) { opacity: .45; }
+.shop-table td input[data-buy] { width: 18px; height: 18px; }

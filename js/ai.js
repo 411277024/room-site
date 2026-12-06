@@ -571,8 +571,8 @@ async function generateImage() {
     if (r.openaiMs != null) parts.push(`其中 OpenAI 處理 ${(r.openaiMs / 1000).toFixed(1)} 秒`);
     const changed = DECOR.filter(d => DECOR_SEL[d.id]).map(d => `${d.zh}換成${DECOR_SEL[d.id].zh}`);
     if (changed.length) parts.push(`這次照你的要求改了：${changed.join('、')}`);
-    if (modeId !== 'plan' && typeof kitPlan === 'function') {
-      const kit = kitPlan(+($('#photoBudget').value || 0)).now;
+    if (modeId !== 'plan' && typeof kitChosen === 'function') {
+      const kit = kitChosen().now;
       if (kit.length) parts.push(`這張圖照下面的購物清單改了：${kit.map(k => `${k.zh}（${k.how}）`).join('、')}`);
     }
     parts.push(`上傳 ${kb(r.up)} KB、下載 ${kb(r.down)} KB。拖曳中間的把手比較前後。`);
