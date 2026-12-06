@@ -249,6 +249,6 @@ function describeLayoutForAI(info = null) {
     `Each coloured object below is exactly one piece of furniture. Draw exactly these ${S.furn.filter(f => !f.fixed).length} pieces, each at the same place, size and orientation as its coloured object; do not move, swap, merge or replace them, and do not add any other large furniture.`,
     ...lines,
     ...(S.furn.some(f => f.fixed) ? ['The plain wall-coloured blocks are parts of the building (pillars or a cut-off corner of an L-shaped room); keep them as walls.'] : []),
-    'The colours only identify the furniture; use real materials in the chosen style instead of these colours.',
+    'The colours only identify the furniture; use real materials and colours of the chosen style instead of these colours (do not make furniture pink, mint, yellow or other identification colours unless the style asks for it).',
   ].join('\n');
 }
