@@ -61,6 +61,10 @@ const takePlanShot = () => has3D() ? Room3D.snapshot() : render3DForAI();
 const provider = () => $('#provider').value;
 const mode = () => modeId === 'plan' ? PLAN_MODE : MODES.find(m => m.id === modeId);
 
+/* ---------- 使用密碼：放上網路時，網站主人可以設密碼，避免額度被陌生人用光 ---------- */
+const siteCode = () => { try { return localStorage.getItem('siteCode') || ''; } catch { return ''; } };
+const siteHeaders = () => (siteCode() ? { 'X-Site-Code': siteCode() } : {});
+
 /* ---------- 後端連線檢查 ---------- */
 async function checkServer() {
   const box = $('#serverState');
@@ -70,9 +74,11 @@ async function checkServer() {
     set('warn', '現在是直接打開檔案，沒有經過後端，所以只能用模擬模式。請在專案資料夾執行 <code>npm start</code>，再打開 <code>http://localhost:3000</code>。');
   } else {
     try {
-      const j = await (await fetch('/api/health', { cache: 'no-store' })).json();
-      serverReady = j.hasKey;
-      if (j.hasKey) set('ok', '已連上後端，可以使用 OpenAI。');
+      const j = await (await fetch('/api/health', { cache: 'no-store', headers: siteHeaders() })).json();
+      $('#siteCodeBox').hidden = !j.needCode;
+      serverReady = j.hasKey && j.codeOk !== false;
+      if (serverReady) set('ok', j.needCode ? '密碼正確，可以使用 OpenAI。' : '已連上後端，可以使用 OpenAI。');
+      else if (j.hasKey) set('warn', siteCode() ? '使用密碼不對，請再確認一次。沒有密碼可以先用模擬模式。' : '這個網站的 AI 功能要輸入使用密碼（向網站主人拿）。沒有密碼可以先用模擬模式。');
       else set('warn', '後端已啟動，但還沒設定 API Key：在資料夾裡建立 <code>.env</code>，填入 OPENAI_API_KEY 後重新執行 <code>npm start</code>。');
     } catch {
       serverReady = false;
@@ -393,7 +399,7 @@ function renderCompare() {
 async function callServer(url, payload) {
   const body = JSON.stringify(payload);
   let res;
-  try { res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }); }
+  try { res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...siteHeaders() }, body }); }
   catch { throw new Error('連不上後端伺服器，請確認 npm start 還在執行。'); }
   const text = await res.text();
   let data = {};
@@ -533,6 +539,12 @@ function onProvider(silent) {
 }
 
 function bindAI() {
+  $('#siteCode').value = siteCode();
+  $('#siteCode').addEventListener('change', async () => {
+    try { localStorage.setItem('siteCode', $('#siteCode').value.trim()); } catch {}
+    await checkServer();
+    if (serverReady) { $('#provider').value = 'openai'; onProvider(true); toast('密碼正確，可以用 AI 了'); }
+  });
   $('#modes').onclick = e => { const b = e.target.closest('.mode-card'); if (b) setMode(b.dataset.mode); };
   $('#roomTypes').onclick = e => { const b = e.target.closest('.chip'); if (b) { roomTypeId = b.dataset.id; renderRoomTypes(); if (modeId === 'plan') updateModeUI(); } };
   $('#styles').onclick = e => { const b = e.target.closest('.style-card'); if (b) setStyle(+b.dataset.i); };

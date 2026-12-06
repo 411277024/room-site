@@ -9,6 +9,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 loadEnv(path.join(__dirname, '.env'));
 const PORT = Number(process.env.PORT) || 3000;
@@ -16,6 +17,13 @@ const OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_BASE = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
 const MAX_BODY = 20 * 1024 * 1024;          // 上傳上限 20 MB（最多 4 張圖）
 const MODEL_NAME = /^[\w.\-:]{1,64}$/;       // 模型名稱只允許安全字元
+// 放上網路時的保護：
+// SITE_CODE：設了的話，要輸入這組使用密碼才能用 AI（沒密碼的人只能用模擬模式）
+const SITE_CODE = process.env.SITE_CODE || '';
+// 每天全站最多幾次（台灣時間半夜 12 點重算），避免額度被用光
+const DAILY = { image: Number(process.env.DAILY_IMAGE_LIMIT) || 60, vision: Number(process.env.DAILY_VISION_LIMIT) || 80, text: 200 };
+// 在 Render、Zeabur 這類平台上，連線都先經過平台的轉發，真正的 IP 在 X-Forwarded-For
+const TRUST_PROXY = process.env.TRUST_PROXY === '1' || Boolean(process.env.RENDER || process.env.ZEABUR_SERVICE_ID || process.env.RAILWAY_ENVIRONMENT);
 
 /* ---------- 讀取 .env（不用另外裝 dotenv） ---------- */
 function loadEnv(file) {
@@ -76,20 +84,37 @@ function explainOpenAIError(status, text) {
 
 /* ---------- 流量限制：每個 IP 每分鐘最多 N 次 ---------- */
 const hits = new Map();
+function clientIp(req) {
+  const fwd = TRUST_PROXY && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.socket.remoteAddress || 'unknown';
+}
+const daily = { day: '', count: {} };
+const today = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);   // 台灣時間的日期
 function rateLimit(req, key, max) {
-  const ip = req.socket.remoteAddress || 'unknown', now = Date.now(), id = `${ip}|${key}`;
+  const ip = clientIp(req), now = Date.now(), id = `${ip}|${key}`;
   const list = (hits.get(id) || []).filter(t => now - t < 60_000);
   if (list.length >= max) throw httpError(429, `每分鐘最多 ${max} 次，請等一下再試。`);
+  if (daily.day !== today()) { daily.day = today(); daily.count = {}; }
+  if ((daily.count[key] || 0) >= DAILY[key]) throw httpError(429, `今天全站的 AI 使用次數已經用完了（每天 ${DAILY[key]} 次），明天再試，或先用模擬模式。`);
   list.push(now); hits.set(id, list);
+  daily.count[key] = (daily.count[key] || 0) + 1;
 }
 
-function requireKey() {
+// 使用密碼：用固定時間比較，不會因為比對速度洩漏密碼
+function codeOk(req) {
+  if (!SITE_CODE) return true;
+  const a = crypto.createHash('sha256').update(String(req.headers['x-site-code'] || '')).digest();
+  const b = crypto.createHash('sha256').update(SITE_CODE).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+function requireKey(req) {
   if (!OPENAI_KEY) throw httpError(503, '伺服器還沒設定 OpenAI API Key：請在 .env 填入 OPENAI_API_KEY，再重新啟動 npm start。');
+  if (!codeOk(req)) throw httpError(401, '這個網站的 AI 功能要先輸入使用密碼（在「AI 與上傳設定」裡），沒有密碼可以先用模擬模式。');
 }
 
 /* ---------- API：照片換風格 ---------- */
 async function redesign(req, res) {
-  requireKey();
+  requireKey(req);
   rateLimit(req, 'image', 6);
   const { image, images, prompt, model, quality, fidelity } = await readJson(req);
   const list = (Array.isArray(images) && images.length ? images : image ? [image] : []).slice(0, 4);
@@ -133,7 +158,7 @@ async function redesign(req, res) {
 
 /* ---------- API：推薦家具 ---------- */
 async function suggest(req, res) {
-  requireKey();
+  requireKey(req);
   rateLimit(req, 'text', 20);
   const { prompt, model } = await readJson(req);
   if (!prompt) throw httpError(400, '缺少描述');
@@ -199,7 +224,7 @@ async function visionCall(content) {
   throw last;
 }
 async function analyze(req, res) {
-  requireKey();
+  requireKey(req);
   rateLimit(req, 'vision', 10);
   const { image, sketch, previous } = await readJson(req);
   if (!image || typeof image !== 'string') throw httpError(400, '缺少照片');
@@ -218,7 +243,7 @@ async function analyze(req, res) {
 const server = http.createServer(async (req, res) => {
   const route = `${req.method} ${req.url.split('?')[0]}`;
   try {
-    if (route === 'GET /api/health') return send(res, 200, { ok: true, hasKey: Boolean(OPENAI_KEY) });
+    if (route === 'GET /api/health') return send(res, 200, { ok: true, hasKey: Boolean(OPENAI_KEY), needCode: Boolean(SITE_CODE), codeOk: codeOk(req) });
     if (route === 'POST /api/redesign') return await redesign(req, res);
     if (route === 'POST /api/suggest') return await suggest(req, res);
     if (route === 'POST /api/analyze') return await analyze(req, res);

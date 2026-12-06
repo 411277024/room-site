@@ -38,6 +38,19 @@ API Key 只放在伺服器的 `.env` 檔裡，瀏覽器拿不到。
 
 沒有 Key 也可以用「模擬模式」展示流程，但照片只會換色調，不是真的 AI 生成。
 
+## 放上網路（有真的網址）
+
+以 Render（免費）為例：
+1. 到 https://render.com 用 GitHub 登入，New → Web Service，選這個 repo 和分支
+2. Runtime 選 Node，Build Command 留空，Start Command 填 `npm start`，Instance Type 選 Free
+3. Environment Variables 加：
+   - `OPENAI_API_KEY`：你的 Key（只存在 Render，不會進 GitHub）
+   - `SITE_CODE`：使用密碼。設了之後，要在「AI 與上傳設定」輸入這組密碼才能用 AI；沒有密碼的人只能用模擬模式
+   - （可不填）`DAILY_IMAGE_LIMIT`、`DAILY_VISION_LIMIT`：全站每天最多生圖、看照片幾次，預設 60、80
+4. 建立後會得到 `https://xxxx.onrender.com` 的網址；之後推新版到這個分支會自動重新部署
+
+免費方案閒置約 15 分鐘會休眠，下一次打開要等 30–60 秒。Zeabur、Railway 也可以照一樣的設定部署。
+
 ## 檔案說明
 
 | 檔案 | 負責什麼 |
@@ -64,4 +77,5 @@ API Key 只放在伺服器的 `.env` 檔裡，瀏覽器拿不到。
 - API Key 存在伺服器，不會出現在網頁原始碼
 - 伺服器只開放 `index.html`、`css/`、`js/`，`.env` 和 `server.js` 從網址打不開
 - 每個 IP 每分鐘最多 6 次生圖、10 次看照片擺設，避免額度被用光
+- 放上網路時：可以設使用密碼（`SITE_CODE`，用固定時間比對），全站每天有次數上限（台灣時間半夜重算）；在 Render、Zeabur、Railway 上會讀平台轉過來的真實 IP，每分鐘限制才會照每個人算
 - 上傳大小上限 20 MB（一次最多 4 張圖）
