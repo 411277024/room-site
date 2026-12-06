@@ -608,7 +608,8 @@ function renderPlans() {
 let PLAN_CUR = -1;
 function applyPlan(i, auto = false) {
   const p = PLANS[i]; if (!p) return;
-  S.furn = p.list.map(f => ({ ...f }));
+  // 套用了新的擺法：照片裡的家具不在原位了，效果圖改照 3D 擺法生成（按 ↶ 復原會回到原本的）
+  S.furn = p.list.map(f => ({ ...f, ...(f.photo ? { relaid: true } : {}) }));
   S.selected = null;
   PLAN_CUR = i;
   refresh();
