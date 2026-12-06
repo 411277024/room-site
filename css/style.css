@@ -766,3 +766,7 @@ body.modal-open { overflow: hidden; }
 .photo-ref-btn { border: 0; background: none; padding: 2px 4px; font: inherit; color: var(--accent); cursor: pointer; }
 .photo-ref-btn:first-of-type { margin-left: auto; }
 @media (max-width: 640px) { .photo-ref { width: 120px; } .photo-ref.is-big { width: 80%; } }
+
+/* 「實際上沒問題」按鈕 */
+.ok-btn { display: inline-block; margin: 2px 0 6px 18px; font-size: 13px; }
+.tag3d .ok-btn { margin: 4px 0 0; pointer-events: auto; }

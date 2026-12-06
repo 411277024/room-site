@@ -11,6 +11,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const host = document.getElementById('room3d');
 const tag = document.getElementById('tag3d');
+tag.addEventListener('pointerdown', e => e.stopPropagation());
+tag.addEventListener('click', e => { const b = e.target.closest('[data-ack3d]'); if (b) { ackIssues(+b.dataset.ack3d, true); refresh(); } });
 
 let renderer = null;
 try {
@@ -635,7 +637,8 @@ function init() {
     const p = new THREE.Vector3(it.group.position.x, zOf(f) + Math.max(f.h, 2) + 12, it.group.position.z).project(camera);
     if (p.z > 1) { tag.hidden = true; return; }
     const is = lastIssues[f.id] || [];
-    tag.innerHTML = `<b>${esc(f.name)}</b><span>${f.w}×${f.d}×${f.h} cm${zOf(f) ? `・離地 ${zOf(f)}` : ''}</span>${is.map(t => `<em>${esc(t)}</em>`).join('')}`;
+    tag.innerHTML = `<b>${esc(f.name)}</b><span>${f.w}×${f.d}×${f.h} cm${zOf(f) ? `・離地 ${zOf(f)}` : ''}</span>${is.map(t => `<em>${esc(t)}</em>`).join('')}`
+      + (is.some(t => !/撞在一起|超出/.test(t)) ? `<button class="link-btn ok-btn" type="button" data-ack3d="${f.id}">實際上沒問題，不用再提醒</button>` : '');
     tag.classList.toggle('bad', is.length > 0);
     tag.hidden = false;
     tag.style.left = ((p.x + 1) / 2) * host.clientWidth + 'px';

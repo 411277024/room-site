@@ -114,7 +114,17 @@ function analyze(list = S.furn) {
       // 左右各縮 3 cm：只是旁邊貼著不算擋住
       const zz = d.y ? { x: z.x + 3, y: z.y, w: z.w - 6, h: z.h } : { x: z.x, y: z.y + 3, w: z.w, h: z.h - 6 };
       const blockers = list.filter(o => o.id !== f.id && !isFlat(o) && !isHanging(o) && !(OK_IN_FRONT[k] || []).includes(furnKind(o)) && overlap(zz, rectOf(o)));
-      if (blockers.length) issues[f.id].push(`前面被「${blockers[0].name}」擋住，${need[1]}`);
+      if (!blockers.length) return;
+      // 正面被擋住多少（沿著正面每 5 cm 看一次）：只擋到邊邊、從旁邊還拿得到東西就不算
+      const along = d.y ? zz.w : zz.h, rs = blockers.map(rectOf);
+      let hit = 0, n = 0;
+      for (let t = 2.5; t < along; t += 5, n++) {
+        const strip = d.y ? { x: zz.x + t - 0.5, y: zz.y, w: 1, h: zz.h } : { x: zz.x, y: zz.y + t - 0.5, w: zz.w, h: 1 };
+        if (rs.some(r => overlap(strip, r))) hit++;
+      }
+      // 門要整扇打得開（擋到超過三分之一就有一扇開不了）；開放的層架、書桌、床頭櫃擋到一半以上才算
+      const LIMIT = { wardrobe: 0.34, cabinet: 0.4, tvstand: 0.5, drawer: 0.3, nightstand: 0.6, bookshelf: 0.5, desk: 0.5, vanity: 0.5 };
+      if (n && hit / n > (LIMIT[k] ?? 0.4)) issues[f.id].push(`前面被「${blockers[0].name}」擋住，${need[1]}`);
     });
   }
 
@@ -189,6 +199,8 @@ function analyze(list = S.furn) {
   }
   // 柱子、缺角是房間本身的結構，不檢查它擋到什麼（撞到它的家具才算問題）
   list.forEach(f => { if (f.fixed) issues[f.id] = issues[f.id].filter(t => t.startsWith('超出')); });
+  // 使用者確認過「這樣沒問題」的提醒：不再標紅（撞在一起、超出房間這種一定是錯的，不能略過）
+  list.forEach(f => { if (f.okIssues?.length) issues[f.id] = issues[f.id].filter(t => !f.okIssues.includes(t) || /撞在一起|超出/.test(t)); });
   return { issues, global, warn, reach, cover, narrow, nx, ny, walkArea: coverCount * CELL * CELL / 10000, usedRatio: used / Math.max(1, W * L - structArea) };
 }
 const countIssues = a => Object.values(a.issues).reduce((s, v) => s + v.length, 0) + a.global.length;
@@ -601,6 +613,14 @@ function refresh() {
   renderList(A);
 }
 
+// 「實際上沒問題」：記住這件家具目前的提醒，之後不再標紅（移動後出現新的問題還是會提醒）
+function ackIssues(id, on) {
+  const f = S.furn.find(o => o.id === id); if (!f) return;
+  if (!on) { delete f.okIssues; toast(`${f.name}的提醒恢復了`); return; }
+  const cur = analyze().issues[id].filter(t => !/撞在一起|超出/.test(t));
+  f.okIssues = [...new Set([...(f.okIssues || []), ...cur])];
+  toast(`好，${f.name}的這個提醒不會再出現（清單裡可以恢復）`);
+}
 function renderList(A) {
   if (!S.furn.length) { $('#furnList').innerHTML = '<li class="empty">房間還是空的。從上面點一個家具放進來，或到「換風格」讓 AI 推薦。</li>'; return; }
   $('#furnList').innerHTML = S.furn.map(f => {
@@ -608,7 +628,8 @@ function renderList(A) {
     return `<li class="fitem ${sel ? 'is-sel' : ''} ${is.length ? 'is-bad' : ''} ${isHanging(f) ? 'is-hang' : ''}" data-id="${f.id}">
       <button class="fhead" data-act="sel" aria-expanded="${sel}"><span class="fdot"></span><span class="fname">${esc(f.name)}${f.owned ? `<span class="owned-tag">${f.photo ? '照片裡有' : '房東附'}</span>` : ''}</span>
         <span class="fdim">${f.fixed ? '房間結構・' : ''}${f.w}×${f.d}${f.fixed ? '' : `×${f.h}`}${isHanging(f) ? `，離地 ${zOf(f)}` : ''}</span></button>
-      ${is.length ? `<ul class="fissues">${is.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${is.length ? `<ul class="fissues">${is.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${is.some(x => !/撞在一起|超出/.test(x)) ? '<button class="link-btn ok-btn" data-act="ack">實際上沒問題，不用再提醒</button>' : ''}` : ''}
+      ${!is.length && f.okIssues?.length ? '<button class="link-btn ok-btn dim" data-act="unack">恢復這件的提醒</button>' : ''}
       ${sel ? `<div class="fedit">
         <div class="field-row four">
           <label class="field">寬<input type="number" min="1" data-k="w" value="${f.w}"></label>
@@ -752,6 +773,7 @@ function bindPlan() {
     if (act === 'sel') S.selected = S.selected === id ? null : id;
     if (act === 'rot') rotate(id);
     if (act === 'del') removeFurn(id);
+    if (act === 'ack' || act === 'unack') ackIssues(id, act === 'ack');
     refresh();
   });
   // 打字時即時更新平面圖，但不重畫清單（保留游標）；離開輸入框或按 Enter 才整理清單

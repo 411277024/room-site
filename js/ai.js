@@ -160,7 +160,9 @@ async function updateModeUI() {
       ? (photo
         ? '<b>3D 房間還是空的，沒關係。</b>按「產生效果圖」會直接把你的照片換成這個風格（跟「照片換風格」一樣，家具不動）。<br><span class="dim">要加床、衣櫃這類佔位置的家具，再到「規劃擺放」用 3D 排。</span>'
         : '<b>房間還是空的。</b>先到「規劃擺放」放幾件家具；或在下面加一張房間照片，直接把照片換風格。')
-      : `<b>${S.furn.length} 件家具</b>，${n ? `<span class="bad">還有 ${n} 個問題沒解決</span>，生成前建議先修好。` : '檢查都通過了。'}<br><span class="dim">用「規劃擺放」3D 裡目前的角度拍照。</span>`;
+      : isPhotoPlan()
+        ? `<b>照你的照片改</b>：照片裡的家具不動，只把新加的 ${S.furn.filter(f => !f.photo && !f.fixed).length} 件畫進照片，看起來會跟原本的照片一樣真實。${n ? `<br><span class="bad">3D 還有 ${n} 個問題</span>，實際上沒問題的話，可以在「規劃擺放」按「實際上沒問題」。` : ''}`
+        : `<b>${S.furn.length} 件家具</b>，${n ? `<span class="bad">還有 ${n} 個問題沒解決</span>，生成前建議先修好。` : '檢查都通過了。'}<br><span class="dim">用「規劃擺放」3D 裡目前的角度拍照。</span>`;
     planShot = S.furn.length ? await takePlanShot() : null;
     // 縮圖：顯示會拿去生成的那個角度
     const thumb = $('#planThumb'), tg = thumb.getContext('2d');
@@ -184,7 +186,9 @@ function layoutSig() {
   });
 }
 const curPoseKey = () => has3D() ? Room3D.poseKey() : 'a' + view3d.angle;
-const resultKey = (pk = curPoseKey()) => `${styleIdx}|${pk}|${layoutSig()}`;
+// 3D 是照照片排的（有照片裡的家具）：效果圖直接改那張照片，跟角度無關
+const isPhotoPlan = () => modeId === 'plan' && !!photo && S.furn.some(f => f.photo);
+const resultKey = (pk = isPhotoPlan() ? 'photo' : curPoseKey()) => `${styleIdx}|${pk}|${layoutSig()}`;
 // 同一個風格、同一個擺法下，已經生成過的所有角度
 function shotsForNow() {
   const head = `${styleIdx}|`, tail = `|${layoutSig()}`;
@@ -366,6 +370,7 @@ const blobToB64 = b => new Promise(r => { const fr = new FileReader(); fr.onload
 /* ---------- 前後對照（拖曳中間的把手） ---------- */
 function beforeImage() {
   if (modeId === 'plan') {
+    if (isPhotoPlan()) return { src: `data:image/jpeg;base64,${photo.b64}`, w: photo.w, h: photo.h, label: '你的照片' };
     if (planShot) return { src: planShot.dataUrl, w: planShot.w, h: planShot.h, label: '你的擺法' };
     // 3D 還沒放家具、但加了照片：先顯示照片
     return photo ? { src: `data:image/jpeg;base64,${photo.b64}`, w: photo.w, h: photo.h, label: '你的照片' } : null;
@@ -395,7 +400,7 @@ function renderCompare() {
     <div class="cmp-handle"></div>
     <span class="cmp-tag left">${before.label}</span><span class="cmp-tag right">改造後</span>
     ${afterIsMock ? '<span class="mock-badge">模擬模式：只換了色調，不是 AI 生成</span>'
-      : modeId === 'plan' ? '<span class="mock-badge mood">氛圍參考：AI 會自由發揮，實際擺放以 3D 為準</span>' : ''}
+      : modeId === 'plan' && !isPhotoPlan() ? '<span class="mock-badge mood">氛圍參考：AI 會自由發揮，實際擺放以 3D 為準</span>' : ''}
     <input class="cmp-range" type="range" min="0" max="100" value="50" aria-label="拖曳比較改造前後">`;
   const r = $('.cmp-range', c), set = () => c.style.setProperty('--pos', r.value + '%');
   r.oninput = set; set();
@@ -469,6 +474,56 @@ function buildImagePrompt(hasPhotoRef, hasAngleRef) {
   return [...p, distinct, decorPrompt(), typeof kitPrompt === 'function' ? kitPrompt() : '', userReq].filter(Boolean).join(' ');
 }
 
+/* ---------- 照片排的 3D：直接改原本的照片，只把新加的家具畫進去 ---------- */
+const EN_KIND = { bed: 'bed', wardrobe: 'wardrobe', bookshelf: 'open bookshelf', cabinet: 'storage cabinet', drawer: 'chest of drawers', nightstand: 'nightstand',
+  desk: 'desk', chair: 'chair', armchair: 'armchair', sofa: 'sofa', coffee: 'coffee table', sidetable: 'side table', tvstand: 'TV stand', table: 'table',
+  rug: 'rug', mirror: 'floor mirror', lamp: 'floor lamp', plant: 'potted plant', wallshelf: 'wall shelf', vanity: 'dressing table', tv: 'TV' };
+// 新家具在照片裡的位置：平面圖上面＝正對鏡頭的牆、左右照舊、下面＝鏡頭這邊
+function photoSpot(f) {
+  const r = rectOf(f), { W, L } = S.room, cx = (r.x + r.w / 2) / W, cy = (r.y + r.h / 2) / L;
+  const lr = cx < 0.34 ? 'on the left side' : cx > 0.66 ? 'on the right side' : 'in the middle';
+  const depth = cy < 0.34 ? 'far from the camera' : cy > 0.66 ? 'near the camera' : 'halfway into the room';
+  const wall = backWallOf(f), w = { top: 'against the far wall facing the camera', left: 'against the left wall', right: 'against the right wall', bottom: 'against the wall behind the camera' }[wall] || 'standing free';
+  const near = S.furn.filter(o => o.photo && o.id !== f.id).map(o => ({ o, d: Math.hypot(centerOf(rectOf(o)).x - (r.x + r.w / 2), centerOf(rectOf(o)).y - (r.y + r.h / 2)) })).sort((a, b) => a.d - b.d)[0];
+  const en = /衣架/.test(f.name) ? 'clothes rack' : EN_KIND[furnKind(f)] || 'piece of furniture';
+  return `${/^[aeiou]/.test(en) ? 'an' : 'a'} ${en} about ${f.w} cm wide, ${f.d} cm deep and ${f.h} cm tall, ${w}, ${lr}, ${depth}${near ? `, next to the existing ${/衣架/.test(near.o.name) ? 'clothes rack' : EN_KIND[furnKind(near.o)] || 'furniture'}` : ''}`;
+}
+async function generatePhotoPlan(btn, m, st) {
+  const room = 'small rented room';
+  const all = S.furn.filter(f => !f.photo && !f.fixed);
+  // 放在拍照的人背後那面牆的，照片裡看不到，不畫
+  const hidden = all.filter(f => backWallOf(f) === 'bottom'), adds = all.filter(f => backWallOf(f) !== 'bottom');
+  // 3D 轉到照片的角度拍一張，當作「新家具放哪」的位置參考
+  let ref = null;
+  if (has3D() && adds.length) { const pose = Room3D.getPose(); Room3D.setPose(Room3D.frontPose()); ref = await takePlanShot(); Room3D.setPose(pose); }
+  const prompt = [
+    `The first image is a real photo of a ${room} in Taiwan. Edit this photo; the result must look like the same real photograph, not a 3D render or a dollhouse view.`,
+    'Keep exactly the same camera position, angle, lens and perspective, the same walls, ceiling, floor, windows, doors and the same natural lighting.',
+    `Restyle it only through colours, bedding, curtains, cushions, rug and small decor, in this style: ${st.en}`,
+    'Every piece of furniture already in the photo stays exactly where it is, with the same size and shape; do not move, remove or replace it with a different model.',
+    adds.length ? `Add only these new pieces of furniture, drawn realistically at true scale with correct perspective and shadows: ${adds.map(photoSpot).join('; ')}.` : 'Do not add any furniture.',
+    ref ? 'The second image is a simple 3D block model of the same room seen from roughly the same side. Use it only to see where the new pieces go; do not copy its look, colours or the cut-away view.' : '',
+    'Do not draw any text, labels or numbers.',
+    decorPrompt(), $('#extra').value.trim() ? `The user's own request (Traditional Chinese), through decor and colours only: ${$('#extra').value.trim()}` : '',
+  ].filter(Boolean).join(' ');
+  const images = [photo.b64, ...(ref ? [ref.b64] : [])], key = resultKey();
+  const t0 = performance.now();
+  setBusy(btn, true); $('#compare').classList.add('loading'); renderCompare();
+  try {
+    const r = await aiImage(prompt, images, photo), ms = performance.now() - t0;
+    afterSrc = r.image; afterIsMock = provider() === 'mock';
+    RESULTS.set(key, { src: afterSrc, mock: afterIsMock, cap: '' });
+    renderCompare(); renderShots();
+    $('#afterCap').textContent = `${m.name}・${st.zh}：照你的照片改，${adds.length ? `加了 ${adds.map(f => f.name).join('、')}` : '沒有加家具'}。${hidden.length ? `${hidden.map(f => f.name).join('、')}放在你拍照時背後那面牆，照片裡看不到，所以沒畫（3D 裡看得到）。` : ''}總共等了 ${(ms / 1000).toFixed(1)} 秒${r.openaiMs != null ? `，其中 OpenAI 處理 ${(r.openaiMs / 1000).toFixed(1)} 秒` : ''}。拖曳中間的把手比較前後。`;
+    addLog(`效果圖・照你的照片改`, { ...r, res: `${photo.w}×${photo.h}${ref ? '＋位置參考' : ''}` }, ms, true);
+    return true;
+  } catch (e) {
+    $('#aiErr').textContent = e.message;
+    addLog(`效果圖・照你的照片改`, { res: `${photo.w}×${photo.h}` }, performance.now() - t0, false, e.message);
+    return false;
+  } finally { setBusy(btn, false); $('#compare').classList.remove('loading'); renderCompare(); }
+}
+
 /* ---------- 產生改造圖 ---------- */
 async function generateImage() {
   $('#aiErr').textContent = '';
@@ -482,6 +537,7 @@ async function generateImage() {
       toast('3D 還沒排家具，直接把你的照片換風格');
       return generateImage();
     }
+    if (isPhotoPlan()) return generatePhotoPlan(btn, m, st);
     planShot = await takePlanShot();
     key = resultKey();
     // 其他角度已經有真的 AI 結果，就把最近一張一起送過去當參考
