@@ -199,16 +199,16 @@ function renderShop(A = analyze()) {
       .filter(x => x.on && x.cost && !ESSENTIAL.has(x.kind)).sort((a, b) => b.cost - a.cost);
     let t = all; const drop = [];
     for (const x of opt) { if (t <= budget) break; drop.push(x.name); t -= x.cost; }
-    if (drop.length && t <= budget) return `；把 ${drop.map(esc).join('、')} 取消勾選（之後再補），就是 ${money(t)}，在預算內`;
+    if (drop.length && t <= budget) return `<br>不想比價的話：把 ${drop.map(esc).join('、')} 取消勾選（之後再補），用 IKEA 價格也是 ${money(t)}，在預算內。`;
     const p = priciest;
-    return (drop.length ? `；不是必需的都先不買也還要 ${money(t)}` : '')
-      + (p ? `；最貴的是${esc(p.r.f.name)}（${money(p.c.p.price * p.r.n)}），可以考慮換小一點或買二手` : '');
+    return (drop.length ? `<br>用 IKEA 價格的話，不是必需的都先不買也還要 ${money(t)}` : '')
+      + (p ? `${drop.length ? '；' : '<br>'}最貴的是${esc(p.r.f.name)}（${money(p.c.p.price * p.r.n)}），優先找它的二手或網拍款最省。` : '');
   }
   const owned = S.furn.filter(f => f.owned).map(f => f.name);
   const budgetLine = !priced ? '' : budget
     ? (all <= budget
       ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - all)}</span>${swapped ? `（有 ${swapped} 件換成便宜的款式，標「預算內選這個」）` : ''}`
-      : `<br><span class="bad">IKEA 最便宜的款式還是超過預算 ${money(all - budget)}</span>` + dropHint() + '；想更便宜，點每一列右邊的「蝦皮」，便宜的排在前面')
+      : `<br><span class="warn-line">照 IKEA 新品價算，比預算多 ${money(all - budget)}</span>。IKEA 是方便比較的參考價，同尺寸在蝦皮、二手社團常常便宜不少：點每一列右邊的「蝦皮」比價（便宜的排前面）${all - budget <= budget * 0.3 ? '，差得不多，比價後很可能就在預算內。' : '。不過差得比較多，光比價可能不夠，可以搭配下面的做法。'}` + dropHint())
     : (cheap < total ? `<br>填上預算，會幫你換成預算內的款式（每樣都挑最便宜的話是 ${money(cheap)}）` : '');
   const photoPlan = typeof isPhotoPlan === 'function' && isPhotoPlan();
   const ownedLine = owned.length ? `<br><span class="dim">${photoPlan ? '照片裡本來就有（不用買，換色看上面「原本的家具不用換」）' : '房東附的（不用買）'}：${owned.map(esc).join('、')}</span>` : '';
@@ -216,7 +216,7 @@ function renderShop(A = analyze()) {
   const kit = photoPlan && typeof kitPlan === 'function' ? kitChosen().total : 0;
   const kitLine = kit ? `<br>另外，上面「原本的家具不用換」你勾的軟裝、貼皮約 ${money(kit)}，家具＋軟裝合計約 <b>${money(all + kit)}</b>` : '';
   $('#shopTotal').innerHTML = priced
-    ? `全部買約 ${money(full + extra)}　｜　<b>你勾的 ${on.filter(Boolean).length} 件</b>${budget ? '（照預算挑款式）' : ''}：<b>${money(extra ? all : total)}</b>${extra ? `（家具 ${money(total)} ＋ ${photoPlan ? '' : '床包、'}改造約 ${money(extra)} 起，列在表格上面）` : ''}${priced < on.filter(Boolean).length ? `，另有 ${on.filter(Boolean).length - priced} 項 IKEA 沒有尺寸差不多的（用蝦皮找，沒算進去）` : ''}`
+    ? `全部買約 ${money(full + extra)}　｜　<b>你勾的 ${on.filter(Boolean).length} 件</b>（IKEA 參考價${budget ? '，照預算挑款式' : ''}）：<b>${money(extra ? all : total)}</b>${extra ? `（家具 ${money(total)} ＋ ${photoPlan ? '' : '床包、'}改造約 ${money(extra)} 起，列在表格上面）` : ''}${priced < on.filter(Boolean).length ? `，另有 ${on.filter(Boolean).length - priced} 項 IKEA 沒有尺寸差不多的（用蝦皮找，沒算進去）` : ''}`
       + kitLine + budgetLine + ownedLine
       + (typeof CATALOG !== 'undefined' ? `<br><span class="dim">商品資料抓自 ${esc(CATALOG.source)}（${esc(CATALOG.fetched)}），價格和尺寸會變動，以官網為準。「適合這個風格」是依商品顏色和材質推估的。</span>` : '')
     : `全部買約 ${money(full + extra)}　｜　${on.some(Boolean) ? '你勾的家具 IKEA 都沒有尺寸差不多的，用右邊蝦皮找' : '你目前沒有勾要買的家具（勾表格左邊的方塊加回來）'}` + kitLine + ownedLine;
@@ -244,7 +244,7 @@ function bindShop() {
       if (!b) { toast('沒填預算：每件都列最推薦的款式', 'budget-msg'); return; }
       toast(r.all <= b
         ? (r.swapped ? `有 ${r.swapped} 件換成便宜款（看綠色「預算內選這個」），總共 ${money(r.all)}，在預算內` : `不用換，最推薦的款式總共 ${money(r.all)}，在預算內`)
-        : `尺寸合適的款式裡，能換便宜的 ${r.swapped} 件都換了（綠色標籤），還是 ${money(r.all)}，超過 ${money(r.all - b)}；表格下面有建議先不買哪幾樣`, r.all <= b ? 'budget-msg' : 'bad budget-msg');
+        : `尺寸合適的款式裡，能換便宜的 ${r.swapped} 件都換了（綠色標籤），照 IKEA 價格是 ${money(r.all)}，比預算多 ${money(r.all - b)}；到蝦皮比價常常可以更便宜，表格下面有說明`, 'budget-msg');
     }, 600);
   });
   $('#shopTable').addEventListener('change', e => {
