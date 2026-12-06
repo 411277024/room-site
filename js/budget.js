@@ -72,7 +72,9 @@ function landlordBedding() {
 function renderSaving() {
   const box = $('#saveBox'); if (!box) return 0;
   const dp = decorPlan(), decorTotal = dp.reduce((t, x) => t + x.cost, 0);
-  const bed = landlordBedding(), bedTotal = bed.reduce((t, x) => t + x.lo, 0);
+  // 照片排的 3D：床包已經列在上面「原本的家具不用換」的軟裝裡，這裡不要重複
+  const photoPlan = typeof isPhotoPlan === 'function' && isPhotoPlan();
+  const bed = photoPlan ? [] : landlordBedding(), bedTotal = bed.reduce((t, x) => t + x.lo, 0);
   const link = (u, t) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`;
   const bedHtml = bed.length ? `<div class="save-soft"><p class="save-title">🛏️ 房東附的床：只要買床包（約 ${money(bedTotal)} 起）</p>
     <ul>${bed.map(x => `<li>${esc(x.f.name)}：${x.size}床包組＋枕套　估價 ${money(x.lo)}–${money(x.hi)}　${link(SHOPEE(x.q), '蝦皮找（便宜的排前面）')}

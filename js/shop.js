@@ -138,7 +138,7 @@ function renderShop(A = analyze()) {
   if (!rows.length) {
     const hasOwned = S.furn.some(f => f.owned);
     box.innerHTML = `<tbody><tr><td class="empty">${hasOwned ? '家具房東都附了，不用買家具。' : '房間還是空的，放進家具後這裡會列出要買的東西。'}</td></tr></tbody>`;
-    $('#shopTotal').innerHTML = extra ? `另外要花：約 <b>${money(extra)}</b> 起（見下面）${budget ? (extra <= budget ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - extra)}</span>` : `<br><span class="bad">超過預算 ${money(extra - budget)}</span>`) : ''}` : '';
+    $('#shopTotal').innerHTML = extra ? `另外要花：約 <b>${money(extra)}</b> 起（見表格上面）${budget ? (extra <= budget ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - extra)}</span>` : `<br><span class="bad">超過預算 ${money(extra - budget)}</span>`) : ''}` : '';
     return;
   }
   const plan = budgetPicks(rows, budget ? Math.max(0, budget - extra) : 0);
@@ -199,10 +199,14 @@ function renderShop(A = analyze()) {
       ? `<br><span class="ok-line">在預算內，還剩 ${money(budget - all)}</span>${swapped ? `（有 ${swapped} 件換成便宜的款式，標「預算內選這個」）` : ''}`
       : `<br><span class="bad">IKEA 最便宜的款式還是超過預算 ${money(all - budget)}</span>` + dropHint() + '；想更便宜，點每一列右邊的「蝦皮」，便宜的排在前面')
     : (cheap < total ? `<br>填上預算，會幫你換成預算內的款式（每樣都挑最便宜的話是 ${money(cheap)}）` : '');
-  const ownedLine = owned.length ? `<br><span class="dim">房東附的（不用買）：${owned.map(esc).join('、')}</span>` : '';
+  const photoPlan = typeof isPhotoPlan === 'function' && isPhotoPlan();
+  const ownedLine = owned.length ? `<br><span class="dim">${photoPlan ? '照片裡本來就有（不用買，換色看上面「原本的家具不用換」）' : '房東附的（不用買）'}：${owned.map(esc).join('、')}</span>` : '';
+  // 照片排的 3D：上面那區的軟裝、貼皮另外算
+  const kit = photoPlan && typeof kitPlan === 'function' ? kitPlan(+($('#photoBudget')?.value || 0)).total : 0;
+  const kitLine = kit ? `<br>另外，上面「原本的家具不用換」的軟裝、貼皮約 ${money(kit)}，家具＋軟裝合計約 <b>${money(all + kit)}</b>` : '';
   $('#shopTotal').innerHTML = priced
-    ? `${budget ? '照預算挑的總價' : '預估總價（每件選最推薦的）'}：<b>${money(extra ? all : total)}</b>${extra ? `（家具 ${money(total)} ＋ 床包、改造約 ${money(extra)} 起，見下面）` : ''}${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
-      + budgetLine + ownedLine
+    ? `${budget ? '照預算挑的總價' : '預估總價（每件選最推薦的）'}：<b>${money(extra ? all : total)}</b>${extra ? `（家具 ${money(total)} ＋ ${photoPlan ? '' : '床包、'}改造約 ${money(extra)} 起，列在表格上面）` : ''}${priced < rows.length ? `，另有 ${rows.length - priced} 項沒有商品資料` : ''}`
+      + kitLine + budgetLine + ownedLine
       + (typeof CATALOG !== 'undefined' ? `<br><span class="dim">商品資料抓自 ${esc(CATALOG.source)}（${esc(CATALOG.fetched)}），價格和尺寸會變動，以官網為準。「適合這個風格」是依商品顏色和材質推估的。</span>` : '')
     : '';
 }
@@ -255,7 +259,8 @@ function bindShop() {
       const row = shopRows()[+h.dataset.have]; if (!row) return;
       row.ids.forEach(id => { const f = S.furn.find(o => o.id === id); if (f) { f.owned = true; f.photo = true; } });
       refresh(); if (typeof updateModeUI === 'function') updateModeUI();
-      toast(`${row.f.name}標成本來就有：不用買，下面「原本的家具」會建議怎麼換色`);
+      toast(`${row.f.name}標成本來就有：不用買。怎麼用貼皮、軟裝換色，看上面「原本的家具不用換」那一區`);
+      $('#kitWrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
   $('#copyShop').onclick = async () => {

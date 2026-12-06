@@ -409,6 +409,8 @@ td.empty { color: var(--ink-soft); text-align: center; padding: 28px; white-spac
 .shop-head .ghost-btn { margin: 0; }
 .shop-table td { white-space: normal; vertical-align: top; }
 .shop-table td.num { white-space: nowrap; }
+.shop-table td:first-child { min-width: 120px; }
+.shop-table [data-have] { white-space: nowrap; }
 .shop-table td.tip { color: var(--ink-soft); font-size: 13px; min-width: 180px; }
 .shop-table .bad { color: var(--alert); font-size: 12px; }
 .shop-table .links { white-space: nowrap; }
